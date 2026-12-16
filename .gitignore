@@ -47,3 +47,6 @@ src-tauri/gen/
 
 # Local scratch (screenshots, notes)
 tmp/
+
+# Personal Claude Code settings (paths, permissions); never shared
+.claude/

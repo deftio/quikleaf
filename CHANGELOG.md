@@ -5,7 +5,32 @@ All notable changes to quikleaf are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.2.7] - Unreleased
+## [1.2.8] - Unreleased
+
+AI assistance: the detached launch, the quikdown upgrade, the rendering
+probe and this entry were drafted with Claude Code under the maintainer's
+direction; reviewed and released by the maintainer.
+
+### Changed
+
+- `quikleaf notes.md` returns the shell prompt at once, like `code` and
+  `subl`: the app carries on in the background. On macOS and Linux the
+  binary starts a detached copy of itself (its own process group, no
+  terminal, so Ctrl+C or closing the terminal leaves the window alone)
+  after printing any warnings; launches from Finder or the Dock and
+  `tauri dev` builds are unchanged. On Windows the npm launcher starts the
+  app detached. `--wait` (`-w`) keeps the old behaviour, for
+  `EDITOR="quikleaf --wait"` and scripts.
+- quikdown 1.3.7 (from 1.3.2): HTML-escape and CodeQL fixes, Mermaid 12.
+- The npm launcher no longer reads the value after `--view` as a flag
+  (`quikleaf --view --help` was printing help), matching the app.
+- `.gitignore` ignores the whole `.claude/` folder (personal Claude Code
+  settings), not just part of it.
+- An end-to-end test that non-ASCII text (symbols, CJK, RTL, emoji,
+  entities) renders as written in prose, tables and fences, with no
+  mojibake or replacement characters.
+
+## [1.2.7] - 2026-11-16
 
 AI assistance: the flag, the formatting bar, the move to quikdown's editor
 API, the tests and this entry were drafted with Claude Code under the

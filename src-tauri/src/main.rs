@@ -106,6 +106,10 @@ fn main() {
         }
     }
 
+    // From a shell, hand off to a background copy and give the prompt back
+    // (`--wait` keeps it). The copy parses the same arguments in the same cwd.
+    commands::cli::detach_if_launched_from_shell(&args);
+
     let launch_mode = parse_cli_args();
 
     let project_state = ProjectState::default();

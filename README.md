@@ -130,10 +130,15 @@ quikleaf --view rendered notes.md  # start in the rendered view (source, split o
 quikleaf --project ./docs       # a folder: file tree, project chat, project file
 quikleaf --project ./x.prj      # a project file by name
 quikleaf --log                  # start on the log tab
+quikleaf --wait notes.md        # keep the terminal until the window closes (-w)
 quikleaf --help                 # the flags; --version prints the version
 ```
 
-Flags go before or after the file name.
+Flags go before or after the file name. Like `code` and `subl`, the
+command returns as soon as the window is on its way: the app carries on in
+the background and the shell gets its prompt back. `--wait` (`-w`) keeps the
+terminal attached until the window closes, for a script that should wait
+(`EDITOR="quikleaf --wait"`).
 
 ### Chats and scope
 

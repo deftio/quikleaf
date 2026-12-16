@@ -5,9 +5,9 @@
  * downloading it from the GitHub release on first run (see ../install.js).
  */
 
-const { spawnSync } = require("child_process");
+const { spawn, spawnSync } = require("child_process");
 const { ensureBinary } = require("../install.js");
-const { earlyExit } = require("../help.js");
+const { earlyExit, wantsWait } = require("../help.js");
 const { version } = require("../package.json");
 
 async function main() {
@@ -23,7 +23,30 @@ async function main() {
     console.error(`quikleaf: ${e.message}`);
     process.exit(1);
   }
-  const r = spawnSync(binary, process.argv.slice(2), { stdio: "inherit" });
+  const args = process.argv.slice(2);
+  // On Windows the app is a GUI program with no console, so nothing it prints
+  // would reach the terminal; start it detached and return the prompt, as
+  // `code` does. On macOS and Linux the binary detaches itself (after printing
+  // any warnings), so waiting for it here returns at once unless --wait.
+  if (process.platform === "win32" && !wantsWait(args)) {
+    let child;
+    try {
+      child = spawn(binary, args, { detached: true, stdio: "ignore", windowsHide: false });
+    } catch (e) {
+      console.error(`quikleaf: could not start ${binary}: ${e.message}`);
+      process.exit(1);
+    }
+    child.on("error", (e) => {
+      console.error(`quikleaf: could not start ${binary}: ${e.message}`);
+      process.exit(1);
+    });
+    child.on("spawn", () => {
+      child.unref();
+      process.exit(0);
+    });
+    return;
+  }
+  const r = spawnSync(binary, args, { stdio: "inherit" });
   if (r.error) {
     console.error(`quikleaf: could not start ${binary}: ${r.error.message}`);
     process.exit(1);

@@ -27,10 +27,11 @@ quikleaf --view rendered notes.md  # start in the rendered view (source|split|re
 quikleaf --project ./dir     # project mode
 quikleaf --project ./x.prj   # a project file by name
 quikleaf --log               # start on the log tab
+quikleaf --wait notes.md     # stay attached until the window closes (-w)
 quikleaf --help              # the flags; --version prints the version
 ```
 
-Flags go before or after the file name. Unknown `--flags` print a warning and the app starts anyway.
+Flags go before or after the file name. Unknown `--flags` print a warning and the app starts anyway. The command returns at once (exit 0) and the app runs in the background, as with `code` or `subl`, so an agent can open a file without blocking; `--wait` / `-w` keeps it attached until the window closes.
 
 ## Layout
 

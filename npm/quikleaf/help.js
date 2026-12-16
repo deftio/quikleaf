@@ -24,6 +24,8 @@ Options:
   --view <mode>        Open in the source, split or rendered view (default
                        split). Tabs opened later start the same way.
   --log                Start on the log tab.
+  -w, --wait           Stay attached to the terminal until the window closes
+                       (by default the command returns at once).
   -h, --help           Print this help and exit.
   -V, --version        Print the version and exit.
 
@@ -40,12 +42,17 @@ function versionText(version) {
 
 /**
  * The text to print and exit with, or null to launch the app. `--help` wins
- * over `--version`; the value after `--project` is never read as a flag.
+ * over `--version`; the value after `--project` or `--view` is never read as
+ * a flag.
  */
+function takesValue(flag) {
+  return flag === "--project" || flag === "--view";
+}
+
 function earlyExit(argv, version) {
   let found = null;
   for (let i = 0; i < argv.length; i++) {
-    if (i > 0 && argv[i - 1] === "--project") continue;
+    if (i > 0 && takesValue(argv[i - 1])) continue;
     const a = argv[i];
     if (a === "-h" || a === "--help") return helpText(version);
     if (a === "-V" || a === "--version") found = versionText(version);
@@ -53,4 +60,9 @@ function earlyExit(argv, version) {
   return found;
 }
 
-module.exports = { helpText, versionText, earlyExit };
+/** `-w` / `--wait`: keep the terminal until the app quits. */
+function wantsWait(argv) {
+  return argv.some((a, i) => (a === "-w" || a === "--wait") && !(i > 0 && takesValue(argv[i - 1])));
+}
+
+module.exports = { helpText, versionText, earlyExit, wantsWait };
