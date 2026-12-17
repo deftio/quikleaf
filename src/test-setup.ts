@@ -74,6 +74,10 @@ vi.mock("quikdown/edit-standalone", () => {
     setHistory = vi.fn();
     copyRendered = vi.fn(async () => {});
     setTheme = vi.fn();
+    setAllowUnsafeHTML = vi.fn();
+    setFootnotes = vi.fn();
+    setInlineMath = vi.fn();
+    setDisplayMath = vi.fn();
     getFocusedPane = vi.fn(() => (document.activeElement === this.sourceTextarea ? "source" : null));
     focus = vi.fn(() => this.sourceTextarea.focus());
     getSelection = vi.fn(() => {

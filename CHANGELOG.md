@@ -7,9 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.2.8] - Unreleased
 
-AI assistance: the detached launch, the quikdown upgrade, the rendering
-probe and this entry were drafted with Claude Code under the maintainer's
+AI assistance: the detached launch, the quikdown upgrade, the renderer
+switches, the rendering probes and this entry were drafted with Claude Code under the maintainer's
 direction; reviewed and released by the maintainer.
+
+### Added
+
+- View → Footnotes and View → HTML: Off / Safe Tags / All, also in a new
+  Settings → Rendering section. Footnotes render `[^1]` references and
+  `[^1]: …` notes; Safe Tags lets a fixed list of harmless tags (`<kbd>`,
+  `<details>`, `<sup>`, `<img>` …) through with event handlers and unsafe
+  URLs removed; All renders any HTML and is for trusted documents only.
+  Both are off by default, switch live and are remembered.
+- View → Dollar Math (also in Settings → Rendering): `$…$` inline math and
+  `$$` display blocks, typeset with the bundled MathJax. Off by default,
+  because with it on a `$` in prose can start math.
+- Maps show land and borders offline: quikdown 1.3.8 draws its bundled
+  Natural Earth basemap under the OpenStreetMap tiles, so a map with no
+  network is no longer a blank background. `npm run dev` and `tauri dev`
+  now serve the basemap files too (they got the page instead).
+
+### Fixed
+
+- Saving the Settings dialog no longer forgets settings it does not show:
+  a Formatting Bar hidden from the View menu came back after Save, and
+  showed while the dialog was open.
+- The site and docs no longer claim that nothing touches the network (map
+  tiles do, when online).
 
 ### Changed
 
@@ -21,11 +45,17 @@ direction; reviewed and released by the maintainer.
   `tauri dev` builds are unchanged. On Windows the npm launcher starts the
   app detached. `--wait` (`-w`) keeps the old behaviour, for
   `EDITOR="quikleaf --wait"` and scripts.
-- quikdown 1.3.7 (from 1.3.2): HTML-escape and CodeQL fixes, Mermaid 12.
+- quikdown 1.3.8 (from 1.3.2), pinned to that exact version: HTML-escape
+  and CodeQL fixes, Mermaid 12, a footnotes setter, dollar math, the
+  basemap under tiles. Turning footnotes on or off no longer rebuilds the
+  editor.
 - The npm launcher no longer reads the value after `--view` as a flag
   (`quikleaf --view --help` was printing help), matching the app.
 - `.gitignore` ignores the whole `.claude/` folder (personal Claude Code
   settings), not just part of it.
+- An end-to-end test that math, Mermaid and map fences render with every
+  outside request blocked (the bundled MathJax and Mermaid are used, the
+  CDN fallback is never taken, and the map draws its basemap).
 - An end-to-end test that non-ASCII text (symbols, CJK, RTL, emoji,
   entities) renders as written in prose, tables and fences, with no
   mojibake or replacement characters.

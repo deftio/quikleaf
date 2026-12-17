@@ -182,6 +182,9 @@ describe("makeTitlebar", () => {
       onToggleOutline: vi.fn(),
       onToggleInfo: vi.fn(),
       onToggleFormatBar: vi.fn(),
+      onToggleFootnotes: vi.fn(),
+      onToggleDollarMath: vi.fn(),
+      onHtmlMode: vi.fn(),
       onProjectChat: vi.fn(),
       onEditorMode: vi.fn(),
       onFocusMode: vi.fn(),
@@ -225,10 +228,15 @@ describe("makeTitlebar", () => {
       "btn-mode-source",
       "btn-mode-split",
       "btn-mode-preview",
+      "btn-footnotes-menu",
+      "btn-dollar-math-menu",
+      "btn-html-off",
+      "btn-html-limited",
+      "btn-html-all",
       "btn-focus-mode",
       "btn-find",
     ]);
-    expect(document.querySelectorAll("#view-menu-dropdown .dropdown-separator").length).toBe(3);
+    expect(document.querySelectorAll("#view-menu-dropdown .dropdown-separator").length).toBe(4);
     // Project-only entries start hidden; main.ts reveals them in project mode.
     expect(document.getElementById("btn-toggle-files-menu")!.classList.contains("hidden")).toBe(true);
     expect(document.getElementById("btn-project-chat")!.classList.contains("hidden")).toBe(true);
@@ -252,11 +260,15 @@ describe("makeTitlebar", () => {
     click("btn-report-issue");
     click("btn-theme");
     click("btn-mode-preview");
+    click("btn-footnotes-menu");
+    click("btn-dollar-math-menu");
+    click("btn-html-limited");
     click("btn-settings");
     click("btn-about");
     click("btn-install-cli");
     for (const fn of Object.values(h)) expect(fn).toHaveBeenCalledTimes(1);
     expect(h.onEditorMode).toHaveBeenCalledWith("preview");
+    expect(h.onHtmlMode).toHaveBeenCalledWith("limited");
   });
 });
 

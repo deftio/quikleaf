@@ -33,7 +33,18 @@ import { listTabs,
   setDocumentsProjectMode,
   showTab,
 } from "./editor/documents";
-import { applyLiveSettings, formatBarOf, initSettingsUI, loadSettings, openSettings, projectFileLocationOf, saveSettings } from "./settings/settings";
+import {
+  applyLiveSettings,
+  formatBarOf,
+  htmlModeOf,
+  initSettingsUI,
+  loadSettings,
+  openSettings,
+  projectFileLocationOf,
+  renderOptionsOf,
+  saveSettings,
+  type LLMSettings,
+} from "./settings/settings";
 import { initPreviewImages, initImagePaste } from "./editor/images";
 import { initDropZone } from "./editor/dropzone";
 import { initWatch, setWatched, toggleWatch } from "./editor/watch";
@@ -101,6 +112,9 @@ bw.mount("#app", [
     onEditorMode: (mode) => setActiveEditorMode(mode),
     onFocusMode: () => toggleFocusMode(),
     onToggleFormatBar: () => toggleFormatBar(),
+    onToggleFootnotes: () => updateSettings({ footnotes: !loadSettings().footnotes }),
+    onToggleDollarMath: () => updateSettings({ dollarMath: !loadSettings().dollarMath }),
+    onHtmlMode: (mode) => updateSettings({ htmlMode: mode }),
     onFind: () => openFind(),
     onExportHtml: () => exportHtml(),
     onPrint: () => printDocument(),
@@ -116,6 +130,9 @@ bw.mount("#app", [
       files: isFileTreeVisible,
       outline: isOutlineVisible,
       formatBar: isFormatToolbarVisible,
+      footnotes: () => loadSettings().footnotes === true,
+      dollarMath: () => loadSettings().dollarMath === true,
+      htmlMode: () => htmlModeOf(loadSettings()),
       editorMode: activeEditorMode,
     },
   }),
@@ -159,7 +176,7 @@ bw.mount("#app", [
 ]);
 
 initMenus();
-initEditor(el("editor-container")!);
+initEditor(el("editor-container")!, renderOptionsOf(loadSettings()));
 initEditorToolbar();
 initFormatToolbar();
 initTabBar();
@@ -189,6 +206,13 @@ function toggleFiles() {
   if (show) showFileTree();
   else hideFileTree();
   setToggleState("btn-toggle-files", show);
+}
+
+// --- View menu switches that are also settings: store, then apply ---
+function updateSettings(patch: Partial<LLMSettings>) {
+  const s = { ...loadSettings(), ...patch };
+  saveSettings(s);
+  applyLiveSettings(s);
 }
 
 // --- View → Formatting Bar: flip the row and remember it in Settings ---

@@ -40,6 +40,12 @@ Mermaid, LaTeX, GeoJSON maps, STL models, CSV/TSV tables, Vega and
 Vega-Lite charts, ABC music notation, SVG and syntax-highlighted code, all
 bundled, no CDN. Arguments after a fence's language (```` ```js title=app.js ````)
 are kept and do not stop it highlighting. This is rare in a desktop markdown editor.
+Math goes in ```` ```math ```` fences, or inline as `$…$` and in `$$` blocks
+once View → Dollar Math is on. Maps draw street tiles from OpenStreetMap when
+online and a built-in map of land and borders underneath, so they still read
+offline. View → Footnotes, View → Dollar Math and View → HTML (Off, Safe Tags,
+All) turn on `[^1]` footnotes, dollar math and HTML tags written in the
+markdown; all are off by default and also live in Settings → Rendering.
 
 **Nothing phones home.** Bring your own key or run a local model. No
 telemetry, no update check. The performance log, if you turn it on, is a

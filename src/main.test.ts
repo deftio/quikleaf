@@ -41,3 +41,25 @@ describe("fileName", () => {
     expect(result).toBe("/path/to/dir/");
   });
 });
+
+describe("View menu renderer switches", () => {
+  it("Footnotes, Dollar Math and HTML save the setting, apply it, and show it checked", async () => {
+    const { loadSettings } = await import("./settings/settings");
+    const { getRenderOptions } = await import("./editor/editor");
+    const click = (id: string) => document.getElementById(id)!.click();
+    const checked = (id: string) => document.getElementById(id)!.getAttribute("aria-checked");
+
+    click("btn-footnotes-menu");
+    click("btn-dollar-math-menu");
+    click("btn-html-limited");
+    expect(loadSettings()).toMatchObject({ footnotes: true, dollarMath: true, htmlMode: "limited" });
+    expect(getRenderOptions()).toEqual({ html: "limited", footnotes: true, math: true });
+    document.getElementById("btn-view-menu")!.click();
+    expect([checked("btn-footnotes-menu"), checked("btn-dollar-math-menu"), checked("btn-html-limited")]).toEqual(["true", "true", "true"]);
+
+    click("btn-footnotes-menu");
+    click("btn-dollar-math-menu");
+    click("btn-html-off");
+    expect(getRenderOptions()).toEqual({ html: false, footnotes: false, math: false });
+  });
+});

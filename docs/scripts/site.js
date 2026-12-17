@@ -417,14 +417,14 @@
   var rendering = section({
     alt: true,
     title: 'Every fence type, rendered locally',
-    subtitle: 'quikdown’s standalone bundle includes all renderers. No external services, no network requests.',
+    subtitle: 'quikdown’s standalone bundle includes all renderers. No external services; only map tiles come from the network.',
     content: bw.makeFeatureGrid({
       columns: 4, centered: false,
       features: [
         { icon: '{ }', title: 'Code', description: 'Syntax highlighting via highlight.js for 180+ languages.' },
         { icon: '⬡', title: 'Mermaid', description: 'Flowcharts, sequence diagrams, Gantt charts, state diagrams and more.' },
-        { icon: '∑', title: 'Math / LaTeX', description: 'Inline and display math via MathJax. Full LaTeX equation support.' },
-        { icon: '⌖', title: 'GeoJSON Maps', description: 'Interactive Leaflet maps from GeoJSON. Points, polygons and lines.' },
+        { icon: '∑', title: 'Math / LaTeX', description: 'Math fences, plus $…$ inline and $$ blocks with View → Dollar Math, via the bundled MathJax. Full LaTeX equation support.' },
+        { icon: '⌖', title: 'GeoJSON Maps', description: 'Interactive Leaflet maps from GeoJSON. Points, polygons and lines over a built-in basemap that works offline; street tiles load when online.' },
         { icon: '▧', title: '3D STL Viewer', description: 'STL models with orbit controls. Powered by Three.js.' },
         { icon: '☷', title: 'CSV / TSV / PSV', description: 'Tabular data rendered as clean HTML tables automatically.' },
         { icon: '▁▃▅', title: 'Vega / Vega-Lite', description: 'Declarative charts and visualizations from JSON specs.' },
