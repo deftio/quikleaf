@@ -49,6 +49,9 @@ direction; reviewed and released by the maintainer.
   and CodeQL fixes, Mermaid 12, a footnotes setter, dollar math, the
   basemap under tiles. Turning footnotes on or off no longer rebuilds the
   editor.
+- Development dependencies patched for `npm audit` findings: vite 6.4.6
+  (a network-exposed dev server could run code), ws 8.23.3, semver 7.8.6.
+  Lockfile only; the shipped app's dependencies had none.
 - The npm launcher no longer reads the value after `--view` as a flag
   (`quikleaf --view --help` was printing help), matching the app.
 - `.gitignore` ignores the whole `.claude/` folder (personal Claude Code
