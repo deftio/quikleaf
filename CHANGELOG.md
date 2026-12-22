@@ -45,9 +45,11 @@ direction; reviewed and released by the maintainer.
   `tauri dev` builds are unchanged. On Windows the npm launcher starts the
   app detached. `--wait` (`-w`) keeps the old behaviour, for
   `EDITOR="quikleaf --wait"` and scripts.
-- quikdown 1.3.8 (from 1.3.2), pinned to that exact version: HTML-escape
+- quikdown 1.3.9 (from 1.3.2), pinned to that exact version: HTML-escape
   and CodeQL fixes, Mermaid 12, a footnotes setter, dollar math, the
-  basemap under tiles. Turning footnotes on or off no longer rebuilds the
+  basemap under tiles, and blockquotes that render right: paragraphs split
+  by a bare `>` line are separate paragraphs, and headings, rules and lists
+  inside a quote are blocks, not text. Turning footnotes on or off no longer rebuilds the
   editor.
 - Development dependencies patched for `npm audit` findings: vite 6.4.6
   (a network-exposed dev server could run code), ws 8.23.3, semver 7.8.6.
@@ -59,6 +61,7 @@ direction; reviewed and released by the maintainer.
 - An end-to-end test that math, Mermaid and map fences render with every
   outside request blocked (the bundled MathJax and Mermaid are used, the
   CDN fallback is never taken, and the map draws its basemap).
+- An end-to-end test of quoted paragraphs, headings, lists and rules.
 - An end-to-end test that non-ASCII text (symbols, CJK, RTL, emoji,
   entities) renders as written in prose, tables and fences, with no
   mojibake or replacement characters.
