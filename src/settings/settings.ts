@@ -18,6 +18,7 @@ import {
   type ThemeChoice,
 } from "../ui/appearance";
 import { setFormatToolbarVisible } from "../ui/format-toolbar";
+import { setDollarMath, setFootnotes, setHtmlMode, type RenderOptions } from "../editor/editor";
 import { LOG_OPEN } from "../diag/perf";
 import { notify } from "../ui/toast";
 
@@ -44,6 +45,12 @@ export interface LLMSettings {
   chatSide?: ChatSide;
   /** Show the formatting row (View → Formatting Bar). Default true. */
   formatBar?: boolean;
+  /** Raw HTML in the markdown (View menu, Settings → Rendering). Default "off": tags show as text. */
+  htmlMode?: HtmlSetting;
+  /** Render `[^1]` footnotes (View → Footnotes). Default false. */
+  footnotes?: boolean;
+  /** Render `$…$` inline and `$$` display math (View → Dollar Math). Default false: a `$` in prose stays a dollar sign. */
+  dollarMath?: boolean;
   /** Appearance (see `ui/appearance.ts`); `appearanceOf()` applies the defaults. */
   theme?: ThemeChoice;
   uiFontSize?: number;
@@ -55,6 +62,13 @@ export interface LLMSettings {
 }
 
 export type EditApproval = "always" | "files" | "never";
+export type HtmlSetting = "off" | "limited" | "all";
+
+export const HTML_MODE_OPTIONS: { value: HtmlSetting; text: string }[] = [
+  { value: "off", text: "Off — HTML tags show as text" },
+  { value: "limited", text: "Safe tags — a fixed list (kbd, details, img, sup…), no scripts or event handlers" },
+  { value: "all", text: "All — any HTML renders; only for documents you trust" },
+];
 export type ProjectFileLocation = "dotdir" | "root";
 
 export const PROJECT_FILE_OPTIONS: { value: ProjectFileLocation; text: string }[] = [
@@ -87,6 +101,9 @@ const defaults: LLMSettings = {
   editApproval: "files",
   chatSide: "left",
   formatBar: true,
+  htmlMode: "off",
+  footnotes: false,
+  dollarMath: false,
   projectFileLocation: "dotdir",
   ...DEFAULT_APPEARANCE,
 };
@@ -154,11 +171,26 @@ export function formatBarOf(s: LLMSettings): boolean {
   return s.formatBar !== false;
 }
 
-/** Everything in Settings that shows on the spot: chat display, drawer side, appearance, the formatting row. */
+/** The stored HTML setting, "off" for anything unknown. */
+export function htmlModeOf(s: LLMSettings): HtmlSetting {
+  return s.htmlMode === "limited" || s.htmlMode === "all" ? s.htmlMode : "off";
+}
+
+/** The editor's renderer switches for these settings. */
+export function renderOptionsOf(s: LLMSettings): RenderOptions {
+  const mode = htmlModeOf(s);
+  return { html: mode === "off" ? false : mode === "all" ? true : "limited", footnotes: s.footnotes === true, math: s.dollarMath === true };
+}
+
+/** Everything in Settings that shows on the spot: chat display, drawer side, appearance, the formatting row, the renderer switches. */
 export function applyLiveSettings(s: LLMSettings): void {
   applyChatSettings(s);
   applyAppearance(appearanceOf(s));
   setFormatToolbarVisible(formatBarOf(s));
+  const r = renderOptionsOf(s);
+  setHtmlMode(r.html);
+  setFootnotes(r.footnotes);
+  setDollarMath(r.math);
 }
 
 // --- Presets ----------------------------------------------------------------
@@ -235,8 +267,14 @@ function field<T extends HTMLElement>(id: string): T {
   return control<T>(id);
 }
 
+/**
+ * The settings as the dialog shows them. Settings that live elsewhere (the
+ * View menu's Formatting Bar) come from storage, so saving the dialog keeps
+ * them.
+ */
 function readForm(): LLMSettings {
   return {
+    ...loadSettings(),
     provider: field<HTMLSelectElement>("set-provider").value as LLMSettings["provider"],
     host: field<HTMLInputElement>("set-host").value.trim(),
     apiKey: field<HTMLInputElement>("set-api-key").value,
@@ -252,6 +290,9 @@ function readForm(): LLMSettings {
     editorFontSize: Number(field<HTMLSelectElement>("set-editor-font").value),
     previewStyle: field<HTMLSelectElement>("set-preview-style").value as PreviewStyle,
     previewCss: field<HTMLTextAreaElement>("set-preview-css").value,
+    htmlMode: field<HTMLSelectElement>("set-html-mode").value as HtmlSetting,
+    footnotes: field<HTMLInputElement>("set-footnotes").checked,
+    dollarMath: field<HTMLInputElement>("set-dollar-math").checked,
     projectFileLocation: field<HTMLSelectElement>("set-project-file").value as ProjectFileLocation,
   };
 }
@@ -276,6 +317,9 @@ function writeForm(s: LLMSettings): void {
   field<HTMLSelectElement>("set-editor-font").value = String(a.editorFontSize);
   field<HTMLSelectElement>("set-preview-style").value = a.previewStyle;
   field<HTMLTextAreaElement>("set-preview-css").value = a.previewCss;
+  field<HTMLSelectElement>("set-html-mode").value = htmlModeOf(s);
+  field<HTMLInputElement>("set-footnotes").checked = s.footnotes === true;
+  field<HTMLInputElement>("set-dollar-math").checked = s.dollarMath === true;
   field<HTMLSelectElement>("set-project-file").value = projectFileLocationOf(s);
   bw.clear("models-list");
 }
@@ -490,6 +534,16 @@ export function makeSettingsModal(): Taco {
         }),
         help: "Your own rules, applied inside the preview on top of the chosen style. Write selectors as if the preview were the page (h1, p, code…); a bare declaration styles the preview itself.",
       }),
+
+      sectionTitle("Rendering"),
+      bw.makeFormGroup({
+        id: "set-html-mode",
+        label: "HTML in markdown",
+        input: bw.makeSelect({ id: "set-html-mode", options: HTML_MODE_OPTIONS, value: "off", onchange: onDisplayToggle }),
+        help: "Whether tags like <kbd> or <details> written in the markdown render or show as text. Also in the View menu.",
+      }),
+      bw.makeSwitch({ id: "set-footnotes", label: "Footnotes ([^1] references and [^1]: notes)", onchange: onDisplayToggle }),
+      bw.makeSwitch({ id: "set-dollar-math", label: "Dollar math ($…$ inline, $$ blocks; a $ in prose then starts math)", onchange: onDisplayToggle }),
 
       sectionTitle("Chat display"),
       bw.makeSwitch({ id: "set-show-timestamps", label: "Show timestamps under messages", onchange: onDisplayToggle }),

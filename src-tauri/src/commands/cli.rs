@@ -11,7 +11,10 @@
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// The flags the app understands, so `unknown_flags` can tell the rest apart.
-pub const KNOWN_FLAGS: &[&str] = &["--project", "--view", "--watch", "--log", "-h", "--help", "-V", "--version"];
+pub const KNOWN_FLAGS: &[&str] = &["--project", "--view", "--watch", "--log", "--wait", "-w", "-h", "--help", "-V", "--version"];
+
+/// Set on the copy of quikleaf that `detach` starts, so it does not detach again.
+pub const DETACHED_ENV: &str = "QUIKLEAF_DETACHED";
 
 /// The flags that take the next argument as their value, which is therefore
 /// never a flag or the file (`parse_cli_args_from` skips it the same way).
@@ -40,6 +43,8 @@ Options:
   --view <mode>        Open in the source, split or rendered view (default
                        split). Tabs opened later start the same way.
   --log                Start on the log tab.
+  -w, --wait           Stay attached to the terminal until the window closes
+                       (by default the command returns at once).
   -h, --help           Print this help and exit.
   -V, --version        Print the version and exit.
 
@@ -102,6 +107,65 @@ pub fn unknown_flags(args: &[String]) -> Vec<String> {
         .collect()
 }
 
+/// `-w` / `--wait`: keep the terminal until the app quits, as `code --wait`
+/// and `subl --wait` do. A `--project` or `--view` value is never the flag.
+pub fn wants_wait(args: &[String]) -> bool {
+    args.iter()
+        .enumerate()
+        .skip(1)
+        .any(|(i, a)| (a == "-w" || a == "--wait") && !(i > 1 && takes_value(&args[i - 1])))
+}
+
+/// Whether this launch should hand off to a background copy of itself and
+/// return the shell prompt, as `code` and `subl` do.
+///
+/// Never in a debug build (`tauri dev` runs the binary and stops when it
+/// exits), never in the copy already detached, never for `--wait`, and never
+/// when launchd is the parent (pid 1: a Finder, Dock or `open` launch, where
+/// nothing is waiting and a re-spawn would leave the app bundle's process).
+pub fn should_detach(args: &[String], already_detached: bool, release_build: bool, parent_pid: u32) -> bool {
+    release_build && !already_detached && parent_pid != 1 && !wants_wait(args)
+}
+
+/// Start quikleaf again with the same arguments and working directory, in its
+/// own process group (a Ctrl+C in the terminal does not reach it) and with no
+/// terminal attached, so the caller can exit.
+#[cfg(unix)]
+fn spawn_detached(args: &[String]) -> std::io::Result<()> {
+    use std::os::unix::process::CommandExt;
+    use std::process::{Command, Stdio};
+    let exe = std::env::current_exe()?;
+    Command::new(exe)
+        .args(args.iter().skip(1))
+        .env(DETACHED_ENV, "1")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .process_group(0)
+        .spawn()
+        .map(|_| ())
+}
+
+/// Called by `main` after the help/version and warning output: on macOS and
+/// Linux, re-launch in the background and exit 0, so `quikleaf notes.md`
+/// returns like `code notes.md`. If the re-launch fails, carry on in the
+/// foreground. On Windows the release binary is a GUI program that a console
+/// does not wait for; the npm launcher detaches it there.
+pub fn detach_if_launched_from_shell(args: &[String]) {
+    #[cfg(unix)]
+    {
+        let already = std::env::var_os(DETACHED_ENV).is_some();
+        if should_detach(args, already, !cfg!(debug_assertions), std::os::unix::process::parent_id()) {
+            match spawn_detached(args) {
+                Ok(()) => std::process::exit(0),
+                Err(e) => eprintln!("quikleaf: could not detach ({e}); staying in the foreground"),
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = args;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -113,7 +177,7 @@ mod tests {
     #[test]
     fn help_names_every_flag_and_the_version() {
         let h = help_text();
-        for f in ["--project", "--view <mode>", "--watch", "--log", "-h, --help", "-V, --version"] {
+        for f in ["--project", "--view <mode>", "--watch", "--log", "-w, --wait", "-h, --help", "-V, --version"] {
             assert!(h.contains(f), "help lacks {f}");
         }
         assert!(h.starts_with(&format!("quikleaf {VERSION}\n")));
@@ -155,5 +219,28 @@ mod tests {
         assert_eq!(unknown_flags(&a(&["quikleaf", "--view", "rendered", "notes.md"])), Vec::<String>::new());
         // A value after --view is the value, even a bad one; bad_view_value reports it.
         assert_eq!(unknown_flags(&a(&["quikleaf", "--view", "--odd"])), Vec::<String>::new());
+    }
+
+    #[test]
+    fn wait_flag_is_found_but_not_as_a_value() {
+        assert!(wants_wait(&a(&["quikleaf", "notes.md", "--wait"])));
+        assert!(wants_wait(&a(&["quikleaf", "-w", "notes.md"])));
+        assert!(!wants_wait(&a(&["quikleaf", "notes.md"])));
+        assert!(!wants_wait(&a(&["--wait"])), "the program name is not a flag");
+        assert!(!wants_wait(&a(&["quikleaf", "--project", "--wait"])));
+        assert!(!wants_wait(&a(&["quikleaf", "--view", "-w"])));
+        assert_eq!(unknown_flags(&a(&["quikleaf", "--wait", "notes.md"])), Vec::<String>::new());
+        assert_eq!(early_exit(&a(&["quikleaf", "--wait", "notes.md"])), None);
+    }
+
+    #[test]
+    fn detaches_only_a_release_shell_launch_without_wait() {
+        let plain = a(&["quikleaf", "notes.md"]);
+        assert!(should_detach(&plain, false, true, 4242));
+        assert!(!should_detach(&plain, true, true, 4242), "the detached copy stays");
+        assert!(!should_detach(&plain, false, false, 4242), "debug builds (tauri dev) stay");
+        assert!(!should_detach(&plain, false, true, 1), "a launchd (Finder, Dock) launch stays");
+        assert!(!should_detach(&a(&["quikleaf", "--wait", "notes.md"]), false, true, 4242));
+        assert!(should_detach(&a(&["quikleaf", "--project", "."]), false, true, 4242));
     }
 }

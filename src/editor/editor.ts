@@ -18,10 +18,22 @@ import QuikdownEditor, {
   type EditorSelection,
   type FormatCommand,
   type FormatState,
+  type HtmlMode,
   type SetMarkdownOptions,
 } from "quikdown/edit-standalone";
 
-export type { ChangeMeta, EditorHistory, EditorPane, EditorScroll, EditorSelection, FormatCommand, FormatState, SetMarkdownOptions };
+export type { ChangeMeta, EditorHistory, EditorPane, EditorScroll, EditorSelection, FormatCommand, FormatState, HtmlMode, SetMarkdownOptions };
+
+/**
+ * The renderer switches quikleaf exposes (View menu and Settings → Rendering):
+ * raw HTML in the markdown (off, a safe tag list, or everything), footnotes, and
+ * dollar math (`$…$` inline and `$$` display blocks, both or neither).
+ */
+export interface RenderOptions {
+  html: HtmlMode;
+  footnotes: boolean;
+  math: boolean;
+}
 
 export type EditorChangeListener = (md: string, html: string, meta: ChangeMeta) => void;
 export type EditorMode = QuikdownMode;
@@ -50,11 +62,11 @@ const selectionListeners = new Set<EditorSelectionListener>();
 const renderListeners = new Set<EditorRenderListener>();
 let linkHandler: LinkHandler | null = null;
 let imageResolver: ImageResolver | null = null;
+let renderOptions: RenderOptions = { html: false, footnotes: false, math: false };
 
-export function initEditor(container: HTMLElement): any {
-  editorInstance = new QuikdownEditor(container, {
-    mode: "split",
-    theme: "auto",
+function createEditor(container: HTMLElement): any {
+  return new QuikdownEditor(container, {
+    mode: currentMode,
     // Headless: quikleaf draws its own toolbars over this API, so the
     // controls share the shell's palette.
     showToolbar: false,
@@ -63,6 +75,10 @@ export function initEditor(container: HTMLElement): any {
     shortcuts: true,
     enableComplexFences: true,
     allowExternalFetch: true,
+    allowUnsafeHTML: renderOptions.html,
+    footnotes: renderOptions.footnotes,
+    inline_math: renderOptions.math,
+    display_math: renderOptions.math,
     placeholder: "Start typing markdown or open a file...",
     onChange: notifyEditorChange,
     onModeChange: notifyEditorModeChange,
@@ -71,8 +87,48 @@ export function initEditor(container: HTMLElement): any {
     onLinkClick: (href: string, event: MouseEvent) => linkHandler?.(href, event) ?? false,
     resolveImageSrc: (src: string, info: { alt: string; title: string }) => imageResolver?.(src, info),
   });
+}
+
+/** Mount the editor in `container`, with the saved renderer switches (`settings.ts` `renderOptionsOf`). */
+export function initEditor(container: HTMLElement, options: Partial<RenderOptions> = {}): any {
+  renderOptions = { ...renderOptions, ...options };
   currentMode = "split";
+  editorInstance = createEditor(container);
   return editorInstance;
+}
+
+/** The renderer switches in effect. */
+export function getRenderOptions(): RenderOptions {
+  return { ...renderOptions };
+}
+
+/** Raw HTML in the markdown: false (escaped, the default), "limited" (a safe tag list) or true (everything). Applies at once. */
+export function setHtmlMode(mode: HtmlMode): void {
+  if (renderOptions.html === mode) return;
+  renderOptions = { ...renderOptions, html: mode };
+  editorInstance?.setAllowUnsafeHTML?.(mode);
+}
+
+/**
+ * Turn footnotes (`[^1]` and `[^1]: text`) on or off. The preview renders
+ * again; not an edit, so the undo history and `onChange` are untouched.
+ */
+export function setFootnotes(on: boolean): void {
+  if (renderOptions.footnotes === on) return;
+  renderOptions = { ...renderOptions, footnotes: on };
+  editorInstance?.setFootnotes?.(on);
+}
+
+/**
+ * Turn dollar math on or off: `$…$` inline and `$$` display blocks, typeset
+ * with MathJax (the markdown keeps the dollars). Off by default, because a
+ * `$` in prose (prices) would otherwise start math. Not an edit.
+ */
+export function setDollarMath(on: boolean): void {
+  if (renderOptions.math === on) return;
+  renderOptions = { ...renderOptions, math: on };
+  editorInstance?.setInlineMath?.(on);
+  editorInstance?.setDisplayMath?.(on);
 }
 
 export function getEditor(): any {

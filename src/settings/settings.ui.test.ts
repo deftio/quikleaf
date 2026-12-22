@@ -16,6 +16,8 @@ import {
   applyChatSettings,
   chatDisplayOf,
   editApprovalOf,
+  htmlModeOf,
+  renderOptionsOf,
   closeSettings,
   applyLiveSettings,
   initSettingsUI,
@@ -29,6 +31,7 @@ import {
 import type { LLMSettings } from "./settings";
 import { LOG_OPEN } from "../diag/perf";
 import { appendEl } from "../ui/taco";
+import { getRenderOptions } from "../editor/editor";
 
 const mockInvoke = vi.mocked(invoke);
 
@@ -222,7 +225,7 @@ describe("makeSettingsModal", () => {
   it("offers the three edit-approval policies under an Agent section, defaulting to files", () => {
     const node = appendEl(byId("app"), makeSettingsModal());
     const titles = Array.from(node.querySelectorAll(".settings-section-title")).map((h) => h.textContent);
-    expect(titles).toEqual(["LLM provider", "Appearance", "Chat display", "Agent", "Project", "Diagnostics"]);
+    expect(titles).toEqual(["LLM provider", "Appearance", "Rendering", "Chat display", "Agent", "Project", "Diagnostics"]);
     const sel = byId<HTMLSelectElement>("set-edit-approval");
     expect(Array.from(sel.options).map((o) => o.value)).toEqual(EDIT_APPROVAL_OPTIONS.map((o) => o.value));
     expect(sel.value).toBe("files");
@@ -382,6 +385,9 @@ describe("open / close and the form round-trip", () => {
       editApproval: "always",
       chatSide: "right",
       formatBar: true,
+      htmlMode: "off",
+      footnotes: false,
+      dollarMath: false,
       theme: "system",
       uiFontSize: 14,
       editorFontSize: 16,
@@ -726,6 +732,51 @@ describe("applyLiveSettings / Appearance", () => {
     byId("settings-save").click();
     expect(loadSettings().uiFontSize).toBe(16);
     expect(byId("app").style.getPropertyValue("--ui-font-size")).toBe("16px");
+  });
+});
+
+describe("Rendering: HTML mode, footnotes and dollar math", () => {
+  it("htmlModeOf and renderOptionsOf map the stored values, off for anything unknown", () => {
+    expect(htmlModeOf(saved)).toBe("off");
+    expect(htmlModeOf({ ...saved, htmlMode: "bogus" as any })).toBe("off");
+    expect(renderOptionsOf(saved)).toEqual({ html: false, footnotes: false, math: false });
+    expect(renderOptionsOf({ ...saved, htmlMode: "limited", footnotes: true })).toEqual({ html: "limited", footnotes: true, math: false });
+    expect(renderOptionsOf({ ...saved, htmlMode: "all", dollarMath: true })).toEqual({ html: true, footnotes: false, math: true });
+  });
+
+  it("the Rendering controls apply live, Save keeps them, Cancel puts them back", async () => {
+    saveSettings(saved);
+    applyLiveSettings(saved);
+    initSettingsUI();
+    await flush();
+    openSettings();
+    expect(byId<HTMLSelectElement>("set-html-mode").value).toBe("off");
+    expect(byId<HTMLInputElement>("set-footnotes").checked).toBe(false);
+    expect(byId<HTMLInputElement>("set-dollar-math").checked).toBe(false);
+    const html = byId<HTMLSelectElement>("set-html-mode");
+    html.value = "limited";
+    html.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(getRenderOptions().html).toBe("limited");
+    byId("settings-cancel").click();
+    expect(getRenderOptions().html).toBe(false);
+
+    openSettings();
+    byId<HTMLSelectElement>("set-html-mode").value = "all";
+    byId<HTMLInputElement>("set-footnotes").checked = true;
+    byId<HTMLInputElement>("set-dollar-math").checked = true;
+    byId("settings-save").click();
+    expect(loadSettings()).toMatchObject({ htmlMode: "all", footnotes: true, dollarMath: true });
+    expect(getRenderOptions()).toEqual({ html: true, footnotes: true, math: true });
+    applyLiveSettings(saved);
+  });
+
+  it("saving the dialog keeps settings it does not show (View → Formatting Bar off)", async () => {
+    saveSettings({ ...saved, formatBar: false });
+    initSettingsUI();
+    await flush();
+    openSettings();
+    byId("settings-save").click();
+    expect(loadSettings().formatBar).toBe(false);
   });
 });
 

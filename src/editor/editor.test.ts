@@ -330,3 +330,61 @@ describe("editor mode", () => {
     host.remove();
   });
 });
+
+describe("renderer switches: HTML mode, footnotes and dollar math", () => {
+  let editor: typeof import("./editor");
+
+  beforeEach(async () => {
+    vi.resetModules();
+    editor = await import("./editor");
+  });
+
+  it("initEditor passes the saved switches to quikdown, off by default", () => {
+    editor.initEditor(document.createElement("div"));
+    let o = editor.getEditor().options;
+    expect([o.allowUnsafeHTML, o.footnotes, o.inline_math, o.display_math]).toEqual([false, false, false, false]);
+    editor.initEditor(document.createElement("div"), { html: "limited", footnotes: true, math: true });
+    o = editor.getEditor().options;
+    expect([o.allowUnsafeHTML, o.footnotes, o.inline_math, o.display_math]).toEqual(["limited", true, true, true]);
+    expect(editor.getRenderOptions()).toEqual({ html: "limited", footnotes: true, math: true });
+  });
+
+  it("setHtmlMode calls quikdown's setter once per change", () => {
+    editor.initEditor(document.createElement("div"));
+    const inst = editor.getEditor();
+    editor.setHtmlMode("limited");
+    editor.setHtmlMode("limited");
+    editor.setHtmlMode(true);
+    expect(inst.setAllowUnsafeHTML.mock.calls).toEqual([["limited"], [true]]);
+    expect(editor.getRenderOptions().html).toBe(true);
+  });
+
+  it("setFootnotes calls quikdown's setter once per change, on the same editor", () => {
+    editor.initEditor(document.createElement("div"));
+    const inst = editor.getEditor();
+    editor.setFootnotes(true);
+    editor.setFootnotes(true);
+    editor.setFootnotes(false);
+    expect(inst.setFootnotes.mock.calls).toEqual([[true], [false]]);
+    expect(inst.destroy).not.toHaveBeenCalled();
+    expect(editor.getEditor()).toBe(inst);
+  });
+
+  it("setDollarMath switches inline and display math together, once per change", () => {
+    editor.initEditor(document.createElement("div"));
+    const inst = editor.getEditor();
+    editor.setDollarMath(true);
+    editor.setDollarMath(true);
+    editor.setDollarMath(false);
+    expect(inst.setInlineMath.mock.calls).toEqual([[true], [false]]);
+    expect(inst.setDisplayMath.mock.calls).toEqual([[true], [false]]);
+    expect(editor.getRenderOptions().math).toBe(false);
+  });
+
+  it("the setters before init only record the choice", () => {
+    editor.setFootnotes(true);
+    editor.setDollarMath(true);
+    expect(editor.getRenderOptions()).toEqual({ html: false, footnotes: true, math: true });
+    expect(editor.getEditor()).toBeNull();
+  });
+});

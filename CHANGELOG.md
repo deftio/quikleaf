@@ -5,7 +5,75 @@ All notable changes to quikleaf are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.2.7] - Unreleased
+## [1.2.8] - 2026-12-19
+
+AI assistance: the detached launch, the quikdown upgrade, the renderer
+switches, the rendering probes and this entry were drafted with Claude Code under the maintainer's
+direction; reviewed and released by the maintainer.
+
+### Added
+
+- View → Footnotes and View → HTML: Off / Safe Tags / All, also in a new
+  Settings → Rendering section. Footnotes render `[^1]` references and
+  `[^1]: …` notes; Safe Tags lets a fixed list of harmless tags (`<kbd>`,
+  `<details>`, `<sup>`, `<img>` …) through with event handlers and unsafe
+  URLs removed; All renders any HTML and is for trusted documents only.
+  Both are off by default, switch live and are remembered.
+- View → Dollar Math (also in Settings → Rendering): `$…$` inline math and
+  `$$` display blocks, typeset with the bundled MathJax. Off by default,
+  because with it on a `$` in prose can start math.
+- Maps show land and borders offline: quikdown 1.3.8 draws its bundled
+  Natural Earth basemap under the OpenStreetMap tiles, so a map with no
+  network is no longer a blank background. `npm run dev` and `tauri dev`
+  now serve the basemap files too (they got the page instead).
+
+### Fixed
+
+- Saving the Settings dialog no longer forgets settings it does not show:
+  a Formatting Bar hidden from the View menu came back after Save, and
+  showed while the dialog was open.
+- The site and docs no longer claim that nothing touches the network (map
+  tiles do, when online).
+
+### Changed
+
+- `quikleaf notes.md` returns the shell prompt at once, like `code` and
+  `subl`: the app carries on in the background. On macOS and Linux the
+  binary starts a detached copy of itself (its own process group, no
+  terminal, so Ctrl+C or closing the terminal leaves the window alone)
+  after printing any warnings; launches from Finder or the Dock and
+  `tauri dev` builds are unchanged. On Windows the npm launcher starts the
+  app detached. `--wait` (`-w`) keeps the old behaviour, for
+  `EDITOR="quikleaf --wait"` and scripts.
+- quikdown 1.3.9 (from 1.3.2), pinned to that exact version: HTML-escape
+  and CodeQL fixes, Mermaid 12, a footnotes setter, dollar math, the
+  basemap under tiles, and blockquotes that render right: paragraphs split
+  by a bare `>` line are separate paragraphs, and headings, rules and lists
+  inside a quote are blocks, not text. Turning footnotes on or off no longer rebuilds the
+  editor.
+- Tauri 2.13.1 (from 2.12.5), with the dialog 2.9, fs 2.8 and shell 2.6
+  plugins and the matching JS packages. On Linux this moves the GTK bindings
+  to gtk 0.19 / glib 0.22, which clears the glib `VariantStrIter`
+  unsoundness advisory; it also brings `cookie` 0.18.4 (nonces could repeat
+  in forked processes). Both were Dependabot alerts on `src-tauri/Cargo.lock`.
+- Development dependencies patched for `npm audit` findings: vite 6.4.6
+  (a network-exposed dev server could run code), ws 8.23.3, semver 7.8.6.
+  `jsdom`, unused since the tests moved to happy-dom, is removed, and with
+  it a parse5 denial-of-service advisory. The shipped app's npm
+  dependencies had none.
+- The npm launcher no longer reads the value after `--view` as a flag
+  (`quikleaf --view --help` was printing help), matching the app.
+- `.gitignore` ignores the whole `.claude/` folder (personal Claude Code
+  settings), not just part of it.
+- An end-to-end test that math, Mermaid and map fences render with every
+  outside request blocked (the bundled MathJax and Mermaid are used, the
+  CDN fallback is never taken, and the map draws its basemap).
+- An end-to-end test of quoted paragraphs, headings, lists and rules.
+- An end-to-end test that non-ASCII text (symbols, CJK, RTL, emoji,
+  entities) renders as written in prose, tables and fences, with no
+  mojibake or replacement characters.
+
+## [1.2.7] - 2026-11-16
 
 AI assistance: the flag, the formatting bar, the move to quikdown's editor
 API, the tests and this entry were drafted with Claude Code under the

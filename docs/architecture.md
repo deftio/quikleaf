@@ -85,12 +85,12 @@ Located in `src/`. Built with Vite, runs in Tauri's webview. `index.html` is an 
 | `editor/watch.ts` | The Watch toggle: `watch_start`/`watch_stop` per tab, `file-changed` events debounced into `reloadDocument()`, prompts for dirty tabs, `--watch` at launch |
 | `chat/diff.ts`, `chat/review.ts`, `chat/plan.ts`, `chat/outline.ts` | Line diff, Accept/Reject review cards, plan card, heading tool |
 | `diag/perf.ts` | Stopwatch, time-to-first-token / tok/s math, formatting, `logEvent()` client for the performance log |
-| `editor/editor.ts` | The quikdown editor behind the API quikleaf uses (`quikdown/edit-standalone`, headless): mode, selection and edits, formatting, scroll and lines, history, copy, and the change / mode / selection / render / link / image-resolver callbacks. Nothing else touches the editor's panes |
+| `editor/editor.ts` | The quikdown editor behind the API quikleaf uses (`quikdown/edit-standalone`, headless): mode, selection and edits, formatting, scroll and lines, history, copy, and the change / mode / selection / render / link / image-resolver callbacks. Nothing else touches the editor's panes. Renderer switches over quikdown's setters, none of them an edit: `setHtmlMode` (`setAllowUnsafeHTML`), `setFootnotes` (`setFootnotes`), `setDollarMath` (`setInlineMath` + `setDisplayMath`) |
 | `chat/session.ts` | One chat session per tab: scope (document / project), provider-format history, visible transcript, plan, model override, stats, and the chat's own log element; `exportChatHistory` / `importChatHistory` for `quikleaf.prj` |
 | `chat/chat-ui.ts` | Chat pane TACO: mounts the active tab's session log, header naming the target, streaming bubbles via `bw.append`/`bw.patch`, scoped tool dispatch loop, slash commands |
 | `chat/chat-utils.ts` | System prompt, tool schemas, provider-neutral message shaping |
 | `chat/providers.ts` | Provider adapters — translates between internal format and OpenAI/Anthropic APIs |
-| `settings/settings.ts` | LLM settings dialog (bitwrench modal + form controls), localStorage, auto-detect |
+| `settings/settings.ts` | Settings dialog (bitwrench modal + form controls: LLM, Appearance, Rendering, chat display, agent, project, diagnostics), localStorage, auto-detect; `renderOptionsOf` maps HTML mode, footnotes and dollar math to the editor |
 | `project/file-tree.ts` | File tree sidebar for project mode |
 | `project/persist.ts` | Debounced `project_save` so the project file (`.quikleaf/quikleaf.prj` by default, or `quikleaf.prj` in the root per Settings → Project) follows the open file, open tabs, chat history, scratchpad and KV store |
 

@@ -21,6 +21,18 @@ const BASEMAP_FILES = [
 function quikdownBasemap(): Plugin {
   return {
     name: "quikleaf-quikdown-basemap",
+    // The dev server (`npm run dev`, `tauri dev`, the e2e suite) does not serve
+    // the chunk from quikdown's dist/, so the basemap URL it derives lands on the
+    // SPA fallback (index.html). Serve the two files at whatever folder they are
+    // asked for, as the build does from assets/.
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const name = (req.url ?? "").split("?")[0].split("/").pop() ?? "";
+        if (!BASEMAP_FILES.includes(name)) return next();
+        res.setHeader("Content-Type", "application/json");
+        fs.createReadStream(path.join(QUIKDOWN_DIST, name)).pipe(res);
+      });
+    },
     generateBundle() {
       for (const name of BASEMAP_FILES) {
         const src = path.join(QUIKDOWN_DIST, name);

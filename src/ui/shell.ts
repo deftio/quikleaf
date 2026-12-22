@@ -40,6 +40,12 @@ export interface ShellHandlers {
   onToggleOutline: () => void;
   /** View → Formatting Bar: show or hide the formatting row (`ui/format-toolbar.ts`). */
   onToggleFormatBar: () => void;
+  /** View → Footnotes: render `[^1]` references and notes. */
+  onToggleFootnotes: () => void;
+  /** View → Dollar Math: render `$…$` and `$$` blocks as math. */
+  onToggleDollarMath: () => void;
+  /** View → HTML Off / Safe Tags / All: raw HTML in the markdown. */
+  onHtmlMode: (mode: "off" | "limited" | "all") => void;
   onProjectChat: () => void;
   onEditorMode: (mode: EditorModeName) => void;
   onFocusMode: () => void;
@@ -61,6 +67,9 @@ export interface ShellHandlers {
     files: () => boolean;
     outline: () => boolean;
     formatBar: () => boolean;
+    footnotes: () => boolean;
+    dollarMath: () => boolean;
+    htmlMode: () => "off" | "limited" | "all";
     editorMode: () => EditorModeName;
   };
 }
@@ -220,6 +229,13 @@ export function makeTitlebar(h: ShellHandlers): Taco {
             { id: "btn-mode-source", label: "Source", onclick: () => h.onEditorMode("source"), checked: () => h.state?.editorMode() === "source" },
             { id: "btn-mode-split", label: "Split", onclick: () => h.onEditorMode("split"), checked: () => h.state?.editorMode() === "split" },
             { id: "btn-mode-preview", label: "Preview", onclick: () => h.onEditorMode("preview"), checked: () => h.state?.editorMode() === "preview" },
+            { separator: true },
+            // Renderer switches, also in Settings → Rendering
+            { id: "btn-footnotes-menu", label: "Footnotes", onclick: h.onToggleFootnotes, checked: h.state?.footnotes },
+            { id: "btn-dollar-math-menu", label: "Dollar Math ($…$)", onclick: h.onToggleDollarMath, checked: h.state?.dollarMath },
+            { id: "btn-html-off", label: "HTML: Off", onclick: () => h.onHtmlMode("off"), checked: () => h.state?.htmlMode() === "off" },
+            { id: "btn-html-limited", label: "HTML: Safe Tags", onclick: () => h.onHtmlMode("limited"), checked: () => h.state?.htmlMode() === "limited" },
+            { id: "btn-html-all", label: "HTML: All", onclick: () => h.onHtmlMode("all"), checked: () => h.state?.htmlMode() === "all" },
             { separator: true },
             { id: "btn-focus-mode", label: "Focus Mode", shortcut: "Cmd+Shift+D", onclick: h.onFocusMode },
             { id: "btn-find", label: "Find & Replace…", shortcut: "Cmd+F", onclick: h.onFind },

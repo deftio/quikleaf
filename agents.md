@@ -179,6 +179,8 @@ An external agent can seed `memory` or `kv` in the project file **while quikleaf
 
 An external agent that writes a markdown file can have quikleaf show the result as it lands: open the file with `quikleaf --watch path.md` (add `--view rendered` to show only the rendered pane), or turn on the **Watch** toggle at the right end of the tab's control row. The tab reloads whenever the file changes on disk (writes are coalesced; save-by-rename works). If the user has unsaved edits in that tab, quikleaf asks before replacing them; a deleted file is reported once and the tab keeps its text. Watching is per tab, off by default, and stops when the tab closes.
 
+`quikleaf <file>` returns at once with exit status 0 and leaves the app running in the background (like `code` or `subl`), so an agent's shell call does not block on the window. On macOS and Linux the binary starts a detached copy of itself (own process group, no terminal) after printing any warnings; on Windows the npm launcher does the same. Pass `--wait` (`-w`) to block until the window closes.
+
 
 How a change is noticed: the OS file watcher reports it at once; a poller also compares each watched file's size and modification time every 1.5 seconds, so a write that raises no OS event (a network share, a sync client, the shared folder of a sandboxed agent or VM) is picked up within about two seconds. Write the whole file, or write a temp file and rename it into place; both are seen. A write that leaves the text identical is ignored. Each reload is an `app` log event `watch-reload`; a read that failed mid-save is `watch-read-failed`.
 ### Images
