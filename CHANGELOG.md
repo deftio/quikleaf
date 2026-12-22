@@ -51,9 +51,16 @@ direction; reviewed and released by the maintainer.
   by a bare `>` line are separate paragraphs, and headings, rules and lists
   inside a quote are blocks, not text. Turning footnotes on or off no longer rebuilds the
   editor.
+- Tauri 2.13.1 (from 2.12.5), with the dialog 2.9, fs 2.8 and shell 2.6
+  plugins and the matching JS packages. On Linux this moves the GTK bindings
+  to gtk 0.19 / glib 0.22, which clears the glib `VariantStrIter`
+  unsoundness advisory; it also brings `cookie` 0.18.4 (nonces could repeat
+  in forked processes). Both were Dependabot alerts on `src-tauri/Cargo.lock`.
 - Development dependencies patched for `npm audit` findings: vite 6.4.6
   (a network-exposed dev server could run code), ws 8.23.3, semver 7.8.6.
-  Lockfile only; the shipped app's dependencies had none.
+  `jsdom`, unused since the tests moved to happy-dom, is removed, and with
+  it a parse5 denial-of-service advisory. The shipped app's npm
+  dependencies had none.
 - The npm launcher no longer reads the value after `--view` as a flag
   (`quikleaf --view --help` was printing help), matching the app.
 - `.gitignore` ignores the whole `.claude/` folder (personal Claude Code
