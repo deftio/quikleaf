@@ -12,6 +12,9 @@
  *   - projectData: in-memory project state (camelCase, like the Rust ProjectData)
  *   - projectSaves: every project_save payload, in order
  *   - openFile: last set_open_file path
+ *   - keychain: in-memory OS keychain, origin → key (api_key_set / _delete / _status)
+ *   - envFiles: in-memory .env files, path → text (api_key_write_env / _clear_env)
+ *   - keychainError: when set, every keychain call fails with it (no keychain on this system)
  */
 
 interface E2EState {
@@ -35,6 +38,26 @@ interface E2EState {
   llmModelsByUrl?: Record<string, any>;
   /** Optional replacement for the default llm_chat_stream behaviour. */
   customStreamHandler?: (args: any) => void;
+  keychain: Record<string, string>;
+  envFiles: Record<string, string>;
+  keychainError?: string;
+}
+
+const DEFAULT_ENV_FILE = "/mock/config/com.deftio.quikleaf/.env";
+
+function originOf(url: string): string {
+  const u = new URL(url);
+  if (u.protocol !== "http:" && u.protocol !== "https:") throw new Error(`Only http and https hosts can hold a key, not ${u.protocol}`);
+  return u.origin;
+}
+
+function envPath(envFile: string | null | undefined): string {
+  return envFile && envFile.trim() ? envFile.trim() : DEFAULT_ENV_FILE;
+}
+
+function envValue(text: string | undefined): string | null {
+  const m = (text ?? "").match(/^(?:export\s+)?QUIKLEAF_API_KEY\s*=\s*"?([^"\n]*)"?\s*$/m);
+  return m && m[1] ? m[1] : null;
 }
 
 function getE2E(): E2EState {
@@ -57,6 +80,8 @@ function getE2E(): E2EState {
       perfLog: [],
       logRevealed: false,
       cliInstalled: false,
+      keychain: {},
+      envFiles: {},
     };
     // Merge any pre-configured state set via page.addInitScript()
     const preconfig = w.__E2E_PRECONFIG__;
@@ -98,6 +123,12 @@ export async function invoke<T = any>(cmd: string, args?: any): Promise<T> {
       return undefined as T;
 
     // --- Dropped files and pasted images ---
+    case "path_info": {
+      // A file exists if it is in fsStore; a folder named no-such-dir does not.
+      const p = String(args?.path ?? "");
+      const exists = p in state.fsStore;
+      return { exists, isDir: false, parentExists: exists || !/[\\/]no-such-dir[\\/]/.test(p) } as T;
+    }
     case "allow_path":
       ((state as any).allowedPaths ??= []).push(args?.path);
       return undefined as T;
@@ -179,6 +210,46 @@ export async function invoke<T = any>(cmd: string, args?: any): Promise<T> {
         }, 50);
       }
       return undefined as T;
+    }
+
+    // --- API keys (src-tauri/src/commands/keys.rs) ---
+    case "api_key_set":
+      if (state.keychainError) throw new Error(state.keychainError);
+      state.keychain[originOf(args.host)] = args.key;
+      return undefined as T;
+    case "api_key_delete":
+      if (state.keychainError) throw new Error(state.keychainError);
+      delete state.keychain[originOf(args.host)];
+      return undefined as T;
+    case "api_key_write_env": {
+      const path = envPath(args?.envFile);
+      const kept = (state.envFiles[path] ?? "").split("\n").filter((l) => l && !/^(export\s+)?QUIKLEAF_API_KEY\s*=/.test(l));
+      state.envFiles[path] = [...kept, `QUIKLEAF_API_KEY="${args.key}"`].join("\n") + "\n";
+      return path as T;
+    }
+    case "api_key_clear_env": {
+      const path = envPath(args?.envFile);
+      if (path in state.envFiles) {
+        state.envFiles[path] = state.envFiles[path].split("\n").filter((l) => !/^(export\s+)?QUIKLEAF_API_KEY\s*=/.test(l)).join("\n");
+      }
+      return undefined as T;
+    }
+    case "api_key_status": {
+      const auth = args?.auth ?? { source: "none" };
+      let origin: string | null = null;
+      try {
+        origin = originOf(args.host);
+      } catch {}
+      if (auth.source === "env") {
+        const path = envPath(auth.envFile);
+        const found = envValue(state.envFiles[path]) !== null;
+        return { source: "env", origin, found, location: path, defaultEnvFile: DEFAULT_ENV_FILE, error: null } as T;
+      }
+      if (state.keychainError) {
+        return { source: "keychain", origin, found: false, location: "Mock Keychain", defaultEnvFile: DEFAULT_ENV_FILE, error: state.keychainError } as T;
+      }
+      const found = origin !== null && origin in state.keychain;
+      return { source: "keychain", origin, found, location: "Mock Keychain", defaultEnvFile: DEFAULT_ENV_FILE, error: null } as T;
     }
 
     case "llm_list_models":

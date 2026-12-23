@@ -41,7 +41,8 @@ Located in `src-tauri/src/`. Commands are in `src-tauri/src/commands/`.
 | `lib.rs` | Library entry point, mirrors main.rs for Tauri mobile/test targets |
 | `commands/cli.rs` | `--help` / `--version` (printed before the builder runs) and the unknown-flag warning; the help text is mirrored in `npm/quikleaf/help.js` |
 | `commands/fs.rs` | File read/write via Tauri commands, `allow_path` (fs-scope widening for dropped files), `image_save` |
-| `commands/llm.rs` | LLM API proxy — streams responses from OpenAI/Anthropic endpoints via reqwest |
+| `commands/llm.rs` | LLM API proxy — streams responses from OpenAI/Anthropic endpoints via reqwest; each request's `auth` says where its key is, and `auth_headers` builds the provider's headers |
+| `commands/keys.rs` | API keys: the OS keychain (`keyring`, one entry per host origin) or `QUIKLEAF_API_KEY` from the environment / a `.env` file; `resolve_key` per request, `api_key_set` / `_delete` / `_status` / `_write_env` / `_clear_env`. See [key-management.md](key-management.md) |
 | `commands/project.rs` | Project state management, memory/KV store, file tools scoped to project root |
 | `commands/project.rs` (`project_search`) | Case-insensitive substring/regex search over project text files, skipping VCS and build directories |
 | `commands/watch.rs` | `WatchHub`: notify-based watching of each tab's file plus a 1.5 s size/mtime poller, emitting `file-changed` |
@@ -56,7 +57,7 @@ Located in `src-tauri/src/`. Commands are in `src-tauri/src/commands/`.
 
 ### LLM Proxy
 
-The `llm_chat_stream` command accepts the full request body, proxies it to the configured LLM endpoint, reads the SSE response and emits one Tauri event per chunk back to the webview (`llm_chat` is the non-streaming form, used for model listing). This avoids CORS issues and keeps API keys server-side.
+The `llm_chat_stream` command accepts the full request body, proxies it to the configured LLM endpoint, reads the SSE response and emits one Tauri event per chunk back to the webview (`llm_chat` is the non-streaming form, used for model listing). This avoids CORS issues and keeps API keys server-side: the backend reads the key from the keychain or `.env` file for each request.
 
 ## Frontend (TypeScript)
 
@@ -90,7 +91,8 @@ Located in `src/`. Built with Vite, runs in Tauri's webview. `index.html` is an 
 | `chat/chat-ui.ts` | Chat pane TACO: mounts the active tab's session log, header naming the target, streaming bubbles via `bw.append`/`bw.patch`, scoped tool dispatch loop, slash commands |
 | `chat/chat-utils.ts` | System prompt, tool schemas, provider-neutral message shaping |
 | `chat/providers.ts` | Provider adapters — translates between internal format and OpenAI/Anthropic APIs |
-| `settings/settings.ts` | Settings dialog (bitwrench modal + form controls: LLM, Appearance, Rendering, chat display, agent, project, diagnostics), localStorage, auto-detect; `renderOptionsOf` maps HTML mode, footnotes and dollar math to the editor |
+| `settings/settings.ts` | Settings dialog (bitwrench modal + form controls: LLM, Appearance, Rendering, chat display, agent, project, diagnostics), localStorage, auto-detect; `renderOptionsOf` maps HTML mode, footnotes and dollar math to the editor; Key storage, the API key field (handed to the backend on Save, never kept) and `migrateStoredKey` (moves a pre-1.2.9 plain-text key to the keychain) |
+| `settings/keys.ts` | The webview's side of key storage: `keyAuthFor` (what a request names: none, keychain, env), `storeKey`, `removeKey`, `keyStatus`, `migrateLegacyKey`. Never holds a stored key |
 | `project/file-tree.ts` | File tree sidebar for project mode |
 | `project/persist.ts` | Debounced `project_save` so the project file (`.quikleaf/quikleaf.prj` by default, or `quikleaf.prj` in the root per Settings → Project) follows the open file, open tabs, chat history, scratchpad and KV store |
 

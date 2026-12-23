@@ -223,17 +223,18 @@ describe("sendChat", () => {
     const settings: LLMSettings = {
       provider: "openai-compatible",
       host: "http://localhost:11434",
-      apiKey: "test-key",
+      keyHosts: ["http://localhost:11434"],
       model: "llama3",
       showToolCalls: false,
     };
     const messages = [{ role: "user" as const, content: "hello" }];
     const result = await sendChat(settings, messages);
 
+    // The request names where the key is, never the key itself.
     expect(invoke).toHaveBeenCalledWith("llm_chat", {
       request: {
         url: "http://localhost:11434/v1/chat/completions",
-        apiKey: "test-key",
+        auth: { source: "keychain" },
         body: expect.objectContaining({ model: "llama3" }),
         provider: "openai-compatible",
       },
@@ -260,15 +261,10 @@ describe("listModels", () => {
     expect(models).toContain("claude-opus-5");
   });
 
-  it("throws for Anthropic without API key", async () => {
-    const settings: LLMSettings = {
-      provider: "anthropic",
-      host: "https://api.anthropic.com",
-      apiKey: "",
-      model: "",
-      showToolCalls: false,
-    };
-    await expect(listModels(settings)).rejects.toThrow("API key");
+  it("lists the Anthropic models without asking for a key (the list is built in)", async () => {
+    const settings: LLMSettings = { provider: "anthropic", host: "https://api.anthropic.com", model: "", showToolCalls: false };
+    await expect(listModels(settings)).resolves.toContain("claude-opus-5");
+    expect(invoke).not.toHaveBeenCalled();
   });
 
   it("invokes llm_list_models for OpenAI-compatible", async () => {
@@ -287,7 +283,7 @@ describe("listModels", () => {
     expect(models).toEqual(["model-a", "model-b"]);
     expect(invoke).toHaveBeenCalledWith("llm_list_models", {
       url: "http://localhost:11434/v1/models",
-      apiKey: "",
+      auth: { source: "none" },
     });
   });
 });
@@ -300,7 +296,8 @@ describe("sendChatStream", () => {
   const settings: LLMSettings = {
     provider: "openai-compatible",
     host: "http://localhost:11434",
-    apiKey: "sk-test",
+    keyStorage: "env",
+    envFile: "~/keys.env",
     model: "llama3",
     showToolCalls: false,
   };
@@ -331,7 +328,7 @@ describe("sendChatStream", () => {
     expect(invoke).toHaveBeenCalledWith("llm_chat_stream", {
       request: {
         url: "http://localhost:11434/v1/chat/completions",
-        apiKey: "sk-test",
+        auth: { source: "env", envFile: "~/keys.env" },
         body: expect.objectContaining({ model: "llama3", stream: true, tools: expect.any(Array) }),
         provider: "openai-compatible",
       },

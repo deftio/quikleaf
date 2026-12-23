@@ -1,14 +1,42 @@
+use crate::commands::keys::{self, KeyAuth};
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use tauri::Emitter;
 
+/// A chat request from the webview. It carries no key: `auth` says where the
+/// backend should look for one (keys.rs), and the key is read here.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LlmRequest {
     pub url: String,
-    pub api_key: String,
+    #[serde(default)]
+    pub auth: KeyAuth,
     pub body: serde_json::Value,
     pub provider: String, // "openai-compatible" or "anthropic"
+}
+
+/// The auth headers for `provider`: `x-api-key` + `anthropic-version` for
+/// Anthropic, `Authorization: Bearer` otherwise; none without a key.
+pub fn auth_headers(provider: &str, key: Option<&str>) -> Vec<(&'static str, String)> {
+    let Some(key) = key.filter(|k| !k.is_empty()) else { return Vec::new() };
+    match provider {
+        "anthropic" => vec![("x-api-key", key.to_string()), ("anthropic-version", "2023-06-01".to_string())],
+        _ => vec![("Authorization", format!("Bearer {key}"))],
+    }
+}
+
+fn with_key(
+    app: &tauri::AppHandle,
+    mut req: reqwest::RequestBuilder,
+    auth: &KeyAuth,
+    url: &str,
+    provider: &str,
+) -> Result<reqwest::RequestBuilder, String> {
+    let key = keys::resolve_for_request(app, auth, url)?;
+    for (name, value) in auth_headers(provider, key.as_deref()) {
+        req = req.header(name, value);
+    }
+    Ok(req)
 }
 
 #[derive(Serialize)]
@@ -20,25 +48,10 @@ pub struct LlmResponse {
 /// Proxy an LLM API call through the Rust backend.
 /// This avoids CORS issues and keeps API keys out of the webview.
 #[tauri::command]
-pub async fn llm_chat(request: LlmRequest) -> Result<LlmResponse, String> {
+pub async fn llm_chat(app: tauri::AppHandle, request: LlmRequest) -> Result<LlmResponse, String> {
     let client = reqwest::Client::new();
 
-    let mut req = client.post(&request.url);
-
-    // Set auth headers based on provider
-    if !request.api_key.is_empty() {
-        match request.provider.as_str() {
-            "anthropic" => {
-                req = req
-                    .header("x-api-key", &request.api_key)
-                    .header("anthropic-version", "2023-06-01");
-            }
-            _ => {
-                // OpenAI-compatible: Bearer token
-                req = req.header("Authorization", format!("Bearer {}", request.api_key));
-            }
-        }
-    }
+    let mut req = with_key(&app, client.post(&request.url), &request.auth, &request.url, &request.provider)?;
 
     req = req
         .header("Content-Type", "application/json")
@@ -80,20 +93,7 @@ pub async fn llm_chat_stream(
 ) -> Result<(), String> {
     let client = reqwest::Client::new();
 
-    let mut req = client.post(&request.url);
-
-    if !request.api_key.is_empty() {
-        match request.provider.as_str() {
-            "anthropic" => {
-                req = req
-                    .header("x-api-key", &request.api_key)
-                    .header("anthropic-version", "2023-06-01");
-            }
-            _ => {
-                req = req.header("Authorization", format!("Bearer {}", request.api_key));
-            }
-        }
-    }
+    let mut req = with_key(&app, client.post(&request.url), &request.auth, &request.url, &request.provider)?;
 
     req = req
         .header("Content-Type", "application/json")
@@ -321,13 +321,13 @@ pub async fn llm_chat_stream(
 
 /// List available models from an OpenAI-compatible endpoint.
 #[tauri::command]
-pub async fn llm_list_models(url: String, api_key: String) -> Result<serde_json::Value, String> {
+pub async fn llm_list_models(
+    app: tauri::AppHandle,
+    url: String,
+    auth: Option<KeyAuth>,
+) -> Result<serde_json::Value, String> {
     let client = reqwest::Client::new();
-    let mut req = client.get(&url);
-
-    if !api_key.is_empty() {
-        req = req.header("Authorization", format!("Bearer {}", api_key));
-    }
+    let req = with_key(&app, client.get(&url), &auth.unwrap_or_default(), &url, "openai-compatible")?;
 
     let response = req
         .send()
@@ -344,6 +344,25 @@ pub async fn llm_list_models(url: String, api_key: String) -> Result<serde_json:
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn auth_headers_per_provider_and_none_without_a_key() {
+        use super::auth_headers;
+        assert_eq!(
+            auth_headers("anthropic", Some("k")),
+            vec![("x-api-key", "k".to_string()), ("anthropic-version", "2023-06-01".to_string())]
+        );
+        assert_eq!(auth_headers("openai-compatible", Some("k")), vec![("Authorization", "Bearer k".to_string())]);
+        assert!(auth_headers("anthropic", None).is_empty());
+        assert!(auth_headers("openai-compatible", Some("")).is_empty());
+    }
+
+    #[test]
+    fn a_request_without_auth_deserialises_to_no_key() {
+        let r: super::LlmRequest =
+            serde_json::from_str(r#"{"url":"http://localhost:11434/v1/chat/completions","body":{},"provider":"openai-compatible"}"#).unwrap();
+        assert_eq!(r.auth.source, super::keys::KeySource::None);
+    }
+
     use serde_json;
 
     #[derive(Debug, Clone, PartialEq)]

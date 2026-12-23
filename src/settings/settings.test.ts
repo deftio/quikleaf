@@ -33,7 +33,8 @@ describe("loadSettings / saveSettings", () => {
     const s = loadSettings();
     expect(s.provider).toBe("openai-compatible");
     expect(s.host).toBe("http://localhost:11434");
-    expect(s.apiKey).toBe("");
+    expect(s.apiKey).toBeUndefined();
+    expect(s.keyStorage).toBeUndefined();
     expect(s.model).toBe("");
   });
 
@@ -41,7 +42,8 @@ describe("loadSettings / saveSettings", () => {
     const settings: LLMSettings = {
       provider: "anthropic",
       host: "https://api.anthropic.com",
-      apiKey: "sk-test",
+      keyStorage: "keychain",
+      keyHosts: ["https://api.anthropic.com"],
       model: "claude-sonnet-4-20250514",
       showToolCalls: false,
     };
@@ -51,6 +53,12 @@ describe("loadSettings / saveSettings", () => {
     expect(loaded).toMatchObject(settings);
     expect(loaded.showTimestamps).toBe(true);
     expect(loaded.perfLog).toBe(true);
+  });
+
+  it("never writes an API key to localStorage, even when one is handed in", () => {
+    saveSettings({ provider: "anthropic", host: "https://api.anthropic.com", apiKey: "sk-ant-secret", model: "m", showToolCalls: false });
+    expect(localStorage.getItem("quikleaf_llm_settings")).not.toContain("sk-ant-secret");
+    expect(loadSettings().apiKey).toBeUndefined();
   });
 
   it("uses correct localStorage key", () => {

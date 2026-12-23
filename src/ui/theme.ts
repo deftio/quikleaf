@@ -1199,6 +1199,9 @@ const shell: CssRules = {
   },
   ".settings-form .settings-section-title:first-child": { "margin-top": "0", "padding-top": "0", border: "none" },
   ".preset-hint": { "font-size": "12px", color: "var(--text-secondary)", "line-height": "1.5", "margin-top": "6px", "min-height": "1.5em" },
+  ".key-status": { "font-size": "calc(var(--ui-font-size) - 1px)", color: "var(--text-secondary)", "line-height": "1.5", "margin": "-4px 0 10px", "min-height": "1.5em" },
+  ".key-status[data-state='ok']": { color: "var(--text-primary)" },
+  ".key-status[data-state='error']": { color: "var(--danger, #c0392b)" },
   ".settings-form .bw_bccl_form_switch": { "margin-top": "12px" },
   ".settings-actions": { display: "flex", gap: "8px", "margin-top": "12px" },
 

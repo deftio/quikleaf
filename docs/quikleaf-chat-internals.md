@@ -354,12 +354,20 @@ for Anthropic and entries with a `function.name` otherwise.
 
 ## The Rust proxy and streaming
 
-`llm_chat_stream` in `llm.rs` receives `{url, apiKey, body, provider}`,
-sets `Authorization: Bearer <key>` for OpenAI-compatible hosts or
-`x-api-key` plus `anthropic-version: 2023-06-01` for Anthropic (no header
-when the key is blank, which is the local-server case), posts the body with
-reqwest and reads the response as a byte stream. The webview never talks to
-the provider, so there is no CORS and the key is not in page scripts.
+`llm_chat_stream` in `llm.rs` receives `{url, auth, body, provider}`.
+`auth` names where the key is, never the key: `{source: "none"}`,
+`{source: "keychain"}` (sent by `keyAuthFor()` in `src/settings/keys.ts`
+only when the host's origin is in `keyHosts`) or `{source: "env", envFile}`.
+`keys::resolve_key` reads the key: the OS keychain entry for the origin of
+`url` itself (so a key never goes to another host), or `QUIKLEAF_API_KEY`
+from the environment, else the `.env` file. `auth_headers` then sets
+`Authorization: Bearer <key>` for OpenAI-compatible hosts or `x-api-key`
+plus `anthropic-version: 2023-06-01` for Anthropic (no header without a
+key, the local-server case), and the body is posted with reqwest and read
+as a byte stream. The webview never talks to the provider, so there is no
+CORS, and no stored key is ever in page scripts. `llm_chat` and
+`llm_list_models` take the same `auth`. See
+[key-management.md](key-management.md).
 
 A status of 400 or more ends the call at once: the body's `error.message`
 (or `error`) is sent back in a single `llm-done` event with `error` set.

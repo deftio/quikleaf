@@ -47,7 +47,7 @@ offline. View → Footnotes, View → Dollar Math and View → HTML (Off, Safe T
 All) turn on `[^1]` footnotes, dollar math and HTML tags written in the
 markdown; all are off by default and also live in Settings → Rendering.
 
-**Nothing phones home.** Bring your own key or run a local model. No
+**Nothing phones home.** Bring your own key (kept in the OS keychain) or run a local model. No
 telemetry, no update check. The performance log, if you turn it on, is a
 file in your log folder that you can watch inside the app.
 
@@ -130,7 +130,7 @@ Linux packages put `quikleaf` on PATH.
 
 ```bash
 quikleaf                        # empty editor
-quikleaf notes.md               # open a file
+quikleaf notes.md               # open a file (a new one if it does not exist yet)
 quikleaf --watch notes.md       # open it and reload the tab when it changes on disk
 quikleaf --view rendered notes.md  # start in the rendered view (source, split or rendered)
 quikleaf --project ./docs       # a folder: file tree, project chat, project file
@@ -145,6 +145,12 @@ command returns as soon as the window is on its way: the app carries on in
 the background and the shell gets its prompt back. `--wait` (`-w`) keeps the
 terminal attached until the window closes, for a script that should wait
 (`EDITOR="quikleaf --wait"`).
+
+A file that does not exist yet opens as a new, empty tab with that name,
+like `code` or `vim`: nothing is written until you save, and Save writes it
+there without asking for a path, so a typo leaves no empty file behind. If
+its folder does not exist either, quikleaf says so and opens nothing; it
+does not create folders. `--watch` on a new file starts with its first save.
 
 ### Chats and scope
 
@@ -206,6 +212,16 @@ Docker Model Runner:  OpenAI-compatible · http://localhost:12434/engines/v1 · 
 Anthropic:            Anthropic · https://api.anthropic.com · claude-sonnet-5-5 · sk-ant-…
 OpenRouter:           OpenAI-compatible · https://openrouter.ai/api/v1 · meta-llama/llama-3.1-70b-instruct · sk-or-v1-…
 ```
+
+**API keys.** A key typed in Settings goes to the OS keychain (macOS
+Keychain, Windows Credential Manager, the Secret Service keyring on Linux),
+one entry per host, and is only ever sent to the host it was saved for. The
+field is empty when Settings opens; type a key to replace it, or Remove Key.
+If you need it, Key storage → *Environment or .env file* reads
+`QUIKLEAF_API_KEY` from the environment or a `.env` file instead (plain
+text; quikleaf writes it owner-only). A key saved by 1.2.8 or earlier is
+moved to the keychain at the first start. Details, and the OS commands to
+see or delete a key: [docs/key-management.md](docs/key-management.md).
 
 **Appearance.** Theme (light, dark, system), interface and editor font
 sizes, a preview style (quikdown's default, Book, Plain, Mono) and a box for

@@ -5,6 +5,71 @@ All notable changes to quikleaf are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.9] - Unreleased
+
+AI assistance: the keychain storage, the .env option, the migration, the
+CI permissions fix, the tests and the key-management guide were drafted
+with Claude Code under the maintainer's direction; reviewed and released
+by the maintainer.
+
+### Security
+
+- API keys are kept in the OS keychain (macOS Keychain, Windows Credential
+  Manager, the Secret Service keyring on Linux), not in the webview's
+  localStorage, where they were plain text (CodeQL
+  `js/clear-text-storage-of-sensitive-data`). One entry per host origin;
+  the Rust backend reads the key for each request and attaches it only to
+  requests to the origin it was saved for, so switching presets cannot send
+  one provider's key to another or to a local server. The webview hands a
+  typed key over once and never holds a stored one; requests name where
+  the key is (`auth`), never the key.
+- A key saved by 1.2.8 or earlier is moved to the keychain the first time
+  1.2.9 starts, and removed from localStorage. Without a keychain it goes to
+  the `.env` file below (owner-only) and Settings switches to it; a toast
+  says which.
+- CI's workflow token is read-only by default (`permissions: contents:
+  read`); the tag job keeps the write access it needs (CodeQL
+  `actions/missing-workflow-permissions`).
+
+### Added
+
+- Settings → LLM provider → Key storage: *OS keychain (recommended)* or
+  *Environment or .env file*, which reads `QUIKLEAF_API_KEY` from the
+  environment, else from a `.env` file (the one named in Settings, or `.env`
+  in the app's config folder). Saving a key in that mode writes the file
+  with mode 0600 and keeps its other lines.
+- The API key field is empty when Settings opens; a line under it says
+  whether a key is stored for this host and where. Remove Key deletes it.
+  If storing fails the dialog stays open with the key still typed.
+- `quikleaf todo.md` for a file that does not exist yet opens a new,
+  empty tab bound to that path, like `code` or `vim`: nothing is written
+  until Save, which writes there without a dialog. A missing folder is
+  refused with a message instead of created. `--watch` on a new file
+  starts at its first save. Before, a missing file gave an error and an
+  Untitled tab.
+- docs/key-management.md: where keys live, how a request finds its key,
+  the migration, the OS commands to inspect or delete a key, the threat
+  model, troubleshooting.
+- Tests: Rust unit tests for origins, per-host resolution, `.env` parsing
+  and writing, owner-only files and status (plus an ignored round-trip
+  against the real keychain); unit tests for the key module, the Settings
+  controls and the migration; an end-to-end spec that no key reaches
+  localStorage or an LLM request. New-file launch: unit tests and an end-to-end spec
+  (new file, missing folder, `--watch` after the first save).
+
+### Changed
+
+- `llm_chat`, `llm_chat_stream` and `llm_list_models` take `auth` instead
+  of `apiKey`; the provider headers are built in one place
+  (`auth_headers`). Listing the built-in Anthropic models no longer asks
+  for a key.
+- New Rust dependency: `keyring` 4.2 (open-source-cooperative/keyring-rs).
+- The watcher's start/stop deadlock test no longer fails at random on slow
+  Linux machines: its writer pauses 200 µs between writes (still thousands
+  of events a second in flight) instead of flooding notify's event thread,
+  which had made `watch`/`unwatch` wait 10–60 s in every version; 50 cycles
+  and a 120 s limit. The Rust suite runs in about 4 s instead of 12–18 s.
+
 ## [1.2.8] - 2026-12-19
 
 AI assistance: the detached launch, the quikdown upgrade, the renderer

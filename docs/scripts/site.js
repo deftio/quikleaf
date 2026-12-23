@@ -408,7 +408,7 @@
         { icon: '◆', title: 'Native Desktop App', description: 'Fast startup, low memory, native file dialogs, keyboard shortcuts, light and dark themes with a toggle, resizable panels. Watch a tab\u2019s file and it reloads when something else writes it. Built with Tauri v2.' },
         { icon: '⌚', title: 'Timing You Can See', description: 'Timestamps under every message, time-to-first-token and tokens/s under every reply, tool durations, and an optional JSON-lines performance log with a live log tab in the app.' },
         { icon: '{ }', title: 'UI as Data', description: { t: 'span', c: ['The whole interface, and this page, is built from ', ext('bitwrench.js', 'https://github.com/deftio/bitwrench'), ' TACO objects with themes generated from seed palettes. No hand-written HTML or CSS.'] } },
-        { icon: 'BSD', title: 'Free and Open Source', description: 'BSD-2-Clause licensed. Your documents and API keys never leave your machine except to the LLM host you configure.' }
+        { icon: 'BSD', title: 'Free and Open Source', description: 'BSD-2-Clause licensed. Your documents never leave your machine except to the LLM host you configure; API keys live in the OS keychain and go only to the host they belong to.' }
       ]
     })
   });
@@ -475,6 +475,7 @@
     ['README', 'README.md', 'Install, use, settings, keyboard, build from source.'],
     ['Chat internals', 'docs/quikleaf-chat-internals.md', 'How a chat turn runs: the full system prompt, tool schemas and counts, the dispatcher\u2019s scope gates, edit review, provider wire formats, the streaming proxy.'],
     ['LLM integration', 'docs/llm-integration.md', 'Providers and presets, settings, the tool list per scope, edit review, slash commands, the performance log.'],
+    ['Key management', 'docs/key-management.md', 'Where API keys live (the OS keychain by default, one per host; a .env file if you choose), how a request finds its key, moving from 1.2.8, the OS commands to see or delete a key, the threat model.'],
     ['Architecture', 'docs/architecture.md', 'Module by module: the Rust commands, the TypeScript modules, UI rules, the tool-calling loop.'],
     ['Project mode', 'docs/project-mode.md', 'The file tree, the project chat, scratchpad and key-value store, the project file format.'],
     ['Agents and external tools', 'agents.md', 'Tool definitions and results, the project file as a channel, watching files an agent writes, the log format.'],
@@ -522,6 +523,7 @@
 '  src/commands/\n' +
 '    fs.rs                   File I/O commands\n' +
 '    llm.rs                  LLM API proxy with streaming\n' +
+'    keys.rs                 API keys: OS keychain (per host) or .env\n' +
 '    project.rs              Project state, memory, KV, file tools, search\n' +
 '    diag.rs                 Performance log, CLI shim installer, build info\n' +
 '    cli.rs                  --help / --version, unknown-flag warning\n' +
@@ -561,7 +563,7 @@
       { t: 'div', a: { class: 'site-card-grid' }, c: [
         bw.makeCard({ title: 'Markdown only', content: { t: 'p', c: 'The LLM operates on raw markdown. It never sees or produces HTML. You see the rendered preview via quikdown.' } }),
         { t: 'div', a: { style: 'height: 1rem' } },
-        bw.makeCard({ title: 'Backend proxy', content: { t: 'p', c: 'LLM API calls go through the Rust backend to avoid CORS and keep API keys out of the webview.' } }),
+        bw.makeCard({ title: 'Backend proxy', content: { t: 'p', c: 'LLM API calls go through the Rust backend to avoid CORS and keep API keys out of the webview: the backend reads each key from the OS keychain per request.' } }),
         { t: 'div', a: { style: 'height: 1rem' } },
         bw.makeCard({ title: 'Offline rendering', content: { t: 'p', c: 'quikdown’s standalone bundle includes every fence renderer (~8 MB) for complete offline use. No CDN dependencies in the app.' } })
       ] }
