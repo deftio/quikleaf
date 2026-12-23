@@ -41,7 +41,8 @@ and no "check for updates" call.
 
 | What | Where | Holds |
 |------|-------|-------|
-| Settings | the webview's localStorage for the app, under your user profile | provider, host, model, API key (plain text), display and appearance switches, edit-approval policy |
+| Settings | the webview's localStorage for the app, under your user profile | provider, host, model, key storage choice, `.env` path, the hosts that have a keychain key (not the keys), display and appearance switches, edit-approval policy |
+| API keys | the OS keychain (default: macOS Keychain, Windows Credential Manager, Secret Service), or, if you choose it, `QUIKLEAF_API_KEY` in a `.env` file (default `.env` in the app's config folder, owner-only) | one key per host; see [docs/key-management.md](docs/key-management.md) |
 | Project file | `.quikleaf/quikleaf.prj` in the project folder, or `quikleaf.prj` in its root per Settings → Project | open tabs, the active file, each project file's chat transcript and model override, the project chat, the scratchpad, the key-value store |
 | Performance log | the OS log folder (`~/Library/Logs/com.deftio.quikleaf/`, `~/.local/share/com.deftio.quikleaf/logs/`, `%LOCALAPPDATA%\com.deftio.quikleaf\logs\`) | timings, provider, model and host names, tool names, and the paths of files that failed to open or were reloaded. Never document text, never keys. Off with Settings → Diagnostics. |
 | Pasted images | an `images/` folder beside the document | the image you pasted |
@@ -49,9 +50,9 @@ and no "check for updates" call.
 
 Chat transcripts in the project file can contain whatever you and the model
 wrote. Add `.quikleaf/` to `.gitignore` if that should not travel with a
-repository. The API key is not encrypted at rest; treat Settings like a
-config file, and rotate the key if the machine is shared (see
-[SECURITY.md](SECURITY.md)).
+repository. API keys are in the OS keychain unless you chose a `.env` file,
+which is plain text: keep it outside shared or versioned folders (see
+[docs/key-management.md](docs/key-management.md) and [SECURITY.md](SECURITY.md)).
 
 ## The website
 

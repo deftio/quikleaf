@@ -31,8 +31,16 @@ test.describe("Settings modal", () => {
     await page.click("#btn-settings");
 
     await expect(page.locator("#set-host")).toHaveValue("http://testhost:1234");
-    await expect(page.locator("#set-api-key")).toHaveValue("sk-test");
     await expect(page.locator("#set-model")).toHaveValue("test-model");
+    // An old plain-text key is moved to the keychain at startup, never shown again.
+    await expect(page.locator("#set-api-key")).toHaveValue("");
+    await expect(page.locator("#set-key-status")).toHaveText("Key stored in the Mock Keychain for http://testhost:1234.");
+    const state = await page.evaluate(() => ({
+      stored: localStorage.getItem("quikleaf_llm_settings") ?? "",
+      keychain: (window as any).__E2E__.keychain,
+    }));
+    expect(state.stored).not.toContain("sk-test");
+    expect(state.keychain).toEqual({ "http://testhost:1234": "sk-test" });
   });
 
   test("Save updates localStorage and LLM status", async ({ page }) => {

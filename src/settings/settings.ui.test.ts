@@ -22,6 +22,7 @@ import {
   applyLiveSettings,
   initSettingsUI,
   loadSettings,
+  migrateStoredKey,
   makeSettingsModal,
   openSettings,
   presetFor,
@@ -75,7 +76,6 @@ function toasts(): HTMLElement[] {
 const saved: LLMSettings = {
   provider: "openai-compatible",
   host: "http://localhost:11434",
-  apiKey: "",
   model: "llama3",
   showToolCalls: false,
   showTimestamps: true,
@@ -175,7 +175,11 @@ describe("makeSettingsModal", () => {
       "set-preset-hint",
       "set-provider",
       "set-host",
+      "set-key-storage",
+      "set-env-file",
       "set-api-key",
+      "settings-remove-key",
+      "set-key-status",
       "set-model",
       "settings-fetch-models",
       "models-list",
@@ -302,7 +306,7 @@ describe("updateStatus", () => {
   });
 
   it("names the preset in the status bar when the host matches one", () => {
-    saveSettings({ ...saved, provider: "anthropic", host: "https://api.anthropic.com", apiKey: "k", model: "claude" });
+    saveSettings({ ...saved, provider: "anthropic", host: "https://api.anthropic.com", model: "claude" });
     updateStatus();
     expect(text("llm-status")).toBe("claude @ api.anthropic.com");
     expect(text("status-provider")).toBe("LLM: Anthropic · claude");
@@ -358,7 +362,7 @@ describe("open / close and the form round-trip", () => {
     expect(text("models-list")).toBe("");
   });
 
-  it("Save persists the form, applies display flags, updates status and closes", () => {
+  it("Save persists the form, hands the typed key to the keychain, applies display flags, updates status and closes", async () => {
     openSettings();
     byId<HTMLSelectElement>("set-provider").value = "anthropic";
     setValue("set-host", "  https://api.anthropic.com/  ");
@@ -372,11 +376,17 @@ describe("open / close and the form round-trip", () => {
     byId<HTMLSelectElement>("set-chat-side").value = "right";
 
     byId("settings-save").click();
+    await flush();
 
+    expect(mockInvoke).toHaveBeenCalledWith("api_key_set", { host: "https://api.anthropic.com/", key: "sk-ant-1" });
+    expect(localStorage.getItem("quikleaf_llm_settings")).not.toContain("sk-ant-1");
+    expect(byId<HTMLInputElement>("set-api-key").value).toBe("");
     expect(loadSettings()).toEqual({
       provider: "anthropic",
       host: "https://api.anthropic.com/",
-      apiKey: "sk-ant-1",
+      keyStorage: "keychain",
+      envFile: "",
+      keyHosts: ["https://api.anthropic.com"],
       model: "claude-x",
       showToolCalls: false,
       showTimestamps: true,
@@ -493,12 +503,11 @@ describe("Fetch Models", () => {
       return null;
     });
     setValue("set-host", "http://localhost:11434");
-    setValue("set-api-key", "secret");
     byId("settings-fetch-models").click();
     expect(text("models-list")).toBe("Fetching models...");
     await flush();
 
-    expect(mockInvoke).toHaveBeenCalledWith("llm_list_models", { url: "http://localhost:11434/v1/models", apiKey: "secret" });
+    expect(mockInvoke).toHaveBeenCalledWith("llm_list_models", { url: "http://localhost:11434/v1/models", auth: { source: "none" } });
     const links = Array.from(byId("models-list").querySelectorAll("a"));
     expect(links.map((a) => a.textContent)).toEqual(["llama3", "phi3"]);
 
@@ -536,16 +545,9 @@ describe("Fetch Models", () => {
     expect(text("models-list")).toBe("Failed: plain string failure");
   });
 
-  it("lists Anthropic models without a host but requires an API key", async () => {
+  it("lists the built-in Anthropic models without a host or a key", async () => {
     byId<HTMLSelectElement>("set-provider").value = "anthropic";
     setValue("set-host", "");
-    setValue("set-api-key", "");
-    byId("settings-fetch-models").click();
-    await flush();
-    expect(text("models-list")).toMatch(/^Failed: Anthropic requires an API key/);
-    expect(mockInvoke).not.toHaveBeenCalled();
-
-    setValue("set-api-key", "sk-ant-1");
     byId("settings-fetch-models").click();
     await flush();
     const links = byId("models-list").querySelectorAll("a");
@@ -626,11 +628,11 @@ describe("autoDetect on first launch", () => {
     return mockInvoke.mock.calls.filter((c) => c[0] === "llm_list_models").map((c) => (c[1] as { url: string }).url);
   }
 
-  it("probes Ollama, LM Studio and Docker Model Runner in order with an empty key", async () => {
+  it("probes Ollama, LM Studio and Docker Model Runner in order, never with a key", async () => {
     initSettingsUI();
     await flush();
     expect(listCalls()).toEqual([OLLAMA, LMSTUDIO, DOCKER]);
-    for (const c of mockInvoke.mock.calls) expect(c[1]).toMatchObject({ apiKey: "" });
+    for (const c of mockInvoke.mock.calls.filter((c) => c[0] === "llm_list_models")) expect(c[1]).toMatchObject({ auth: { source: "none" } });
     expect(loadSettings().model).toBe("");
     expect(text("llm-status")).toBe("No LLM configured");
   });
@@ -651,7 +653,7 @@ describe("autoDetect on first launch", () => {
     expect(s.host).toBe("http://localhost:1234/v1");
     expect(s.provider).toBe("openai-compatible");
     expect(s.model).toBe("qwen2.5");
-    expect(s.apiKey).toBe("");
+    expect(s.apiKey).toBeUndefined();
     expect(text("llm-status")).toBe("qwen2.5 @ LM Studio (auto-detected)");
     expect(text("status-provider")).toBe("LLM: LM Studio · qwen2.5");
   });
@@ -814,5 +816,197 @@ describe("theme and View Log", () => {
     expect(byId("settings-overlay").classList.contains(SHOW)).toBe(false);
     expect(seen).toHaveBeenCalledTimes(1);
     off();
+  });
+});
+
+describe("Key storage: keychain by default, .env opt-in, never in localStorage", () => {
+  type Status = { source: string; origin: string | null; found: boolean; location: string; defaultEnvFile: string; error: string | null };
+  let status: Partial<Status>;
+
+  beforeEach(async () => {
+    status = {};
+    mockInvoke.mockImplementation(async (cmd, args: any) => {
+      if (cmd === "api_key_status") {
+        return {
+          source: args.auth.source,
+          origin: args.host.startsWith("http") ? new URL(args.host).origin : null,
+          found: false,
+          location: args.auth.source === "env" ? args.auth.envFile ?? "/cfg/.env" : "macOS Keychain",
+          defaultEnvFile: "/cfg/.env",
+          error: null,
+          ...status,
+        };
+      }
+      if (cmd === "api_key_write_env") return "/cfg/.env";
+      return null;
+    });
+    saveSettings({ ...saved, provider: "anthropic", host: "https://api.anthropic.com" });
+    initSettingsUI();
+    await flush();
+  });
+
+  it("opens on the keychain with the .env path hidden and says whether this host has a key", async () => {
+    openSettings();
+    await flush();
+    expect(byId<HTMLSelectElement>("set-key-storage").value).toBe("keychain");
+    expect(byId("set-env-file-group").classList.contains("hidden")).toBe(true);
+    expect(text("set-key-status")).toBe("No key stored for https://api.anthropic.com.");
+    expect(byId("set-key-status").dataset.state).toBe("missing");
+    status = { found: true };
+    closeSettings();
+    openSettings();
+    await flush();
+    expect(text("set-key-status")).toBe("Key stored in the macOS Keychain for https://api.anthropic.com.");
+    expect(byId("set-key-status").dataset.state).toBe("ok");
+  });
+
+  it("asks for an http(s) host before a keychain key, and shows store errors", async () => {
+    openSettings();
+    setValue("set-host", "not a url");
+    choosePreset("custom");
+    byId<HTMLSelectElement>("set-key-storage").dispatchEvent(new Event("change", { bubbles: true }));
+    await flush();
+    expect(text("set-key-status")).toMatch(/^Enter an http\(s\) Host URL/);
+    status = { error: "The Secret Service keyring is not available on this system" };
+    byId<HTMLSelectElement>("set-key-storage").dispatchEvent(new Event("change", { bubbles: true }));
+    await flush();
+    expect(text("set-key-status")).toContain("not available");
+    expect(byId("set-key-status").dataset.state).toBe("error");
+  });
+
+  it("switching to .env shows the path field with the default, and reports QUIKLEAF_API_KEY", async () => {
+    openSettings();
+    const sel = byId<HTMLSelectElement>("set-key-storage");
+    sel.value = "env";
+    sel.dispatchEvent(new Event("change", { bubbles: true }));
+    await flush();
+    expect(byId("set-env-file-group").classList.contains("hidden")).toBe(false);
+    expect(byId<HTMLInputElement>("set-env-file").placeholder).toBe("/cfg/.env");
+    expect(text("set-key-status")).toBe("No QUIKLEAF_API_KEY in the environment or /cfg/.env.");
+    status = { found: true, location: "environment variable QUIKLEAF_API_KEY" };
+    byId<HTMLInputElement>("set-env-file").dispatchEvent(new Event("change", { bubbles: true }));
+    await flush();
+    expect(text("set-key-status")).toBe("QUIKLEAF_API_KEY found in environment variable QUIKLEAF_API_KEY.");
+  });
+
+  it("Save in .env storage writes the key to the file, keeps the choice, and stores nothing secret", async () => {
+    openSettings();
+    byId<HTMLSelectElement>("set-key-storage").value = "env";
+    setValue("set-env-file", "~/keys/quikleaf.env");
+    setValue("set-api-key", "sk-env-1");
+    byId("settings-save").click();
+    await flush();
+    expect(mockInvoke).toHaveBeenCalledWith("api_key_write_env", { envFile: "~/keys/quikleaf.env", key: "sk-env-1" });
+    expect(mockInvoke).not.toHaveBeenCalledWith("api_key_set", expect.anything());
+    expect(loadSettings()).toMatchObject({ keyStorage: "env", envFile: "~/keys/quikleaf.env" });
+    expect(localStorage.getItem("quikleaf_llm_settings")).not.toContain("sk-env-1");
+    expect(byId("settings-overlay").classList.contains(SHOW)).toBe(false);
+  });
+
+  it("a failed store keeps the dialog open with the key still typed and saves nothing", async () => {
+    mockInvoke.mockImplementation(async (cmd) => {
+      if (cmd === "api_key_set") throw new Error("User canceled the keychain prompt");
+      return null;
+    });
+    openSettings();
+    setValue("set-model", "claude-new");
+    setValue("set-api-key", "sk-ant-2");
+    byId("settings-save").click();
+    await flush();
+    expect(text("set-key-status")).toBe("Could not store the key: User canceled the keychain prompt");
+    expect(byId<HTMLInputElement>("set-api-key").value).toBe("sk-ant-2");
+    expect(byId("settings-overlay").classList.contains(SHOW)).toBe(true);
+    expect(loadSettings().model).toBe("llama3");
+  });
+
+  it("Save with the key field blank keeps the stored key and does not touch the store", async () => {
+    openSettings();
+    byId("settings-save").click();
+    await flush();
+    expect(mockInvoke).not.toHaveBeenCalledWith("api_key_set", expect.anything());
+    expect(mockInvoke).not.toHaveBeenCalledWith("api_key_write_env", expect.anything());
+  });
+
+  it("Remove Key deletes the keychain entry for this host and forgets it", async () => {
+    saveSettings({ ...loadSettings(), keyHosts: ["https://api.anthropic.com", "https://openrouter.ai"] });
+    openSettings();
+    byId("settings-remove-key").click();
+    await flush();
+    expect(mockInvoke).toHaveBeenCalledWith("api_key_delete", { host: "https://api.anthropic.com" });
+    expect(loadSettings().keyHosts).toEqual(["https://openrouter.ai"]);
+  });
+
+  it("Remove Key shows a store error", async () => {
+    mockInvoke.mockImplementation(async (cmd) => {
+      if (cmd === "api_key_delete") throw new Error("locked");
+      return null;
+    });
+    openSettings();
+    byId("settings-remove-key").click();
+    await flush();
+    expect(text("set-key-status")).toBe("Could not remove the key: locked");
+  });
+
+  it("a status call that fails is shown, not thrown", async () => {
+    mockInvoke.mockImplementation(async (cmd) => {
+      if (cmd === "api_key_status") throw "backend gone";
+      return null;
+    });
+    openSettings();
+    await flush();
+    expect(text("set-key-status")).toBe("backend gone");
+  });
+});
+
+describe("migrateStoredKey: an old plain-text key leaves localStorage", () => {
+  const legacy = (extra: object = {}) =>
+    localStorage.setItem("quikleaf_llm_settings", JSON.stringify({ ...saved, host: "https://api.anthropic.com", apiKey: "sk-old", ...extra }));
+
+  it("does nothing when there is no old key", async () => {
+    saveSettings(saved);
+    await migrateStoredKey();
+    expect(mockInvoke).not.toHaveBeenCalled();
+    expect(toasts()).toHaveLength(0);
+  });
+
+  it("moves it to the keychain, rewrites the settings without it, and says so", async () => {
+    legacy();
+    await migrateStoredKey();
+    expect(mockInvoke).toHaveBeenCalledWith("api_key_set", { host: "https://api.anthropic.com", key: "sk-old" });
+    expect(localStorage.getItem("quikleaf_llm_settings")).not.toContain("sk-old");
+    expect(loadSettings().keyHosts).toEqual(["https://api.anthropic.com"]);
+    expect(toasts()[0].textContent).toContain("API key moved to the keychain");
+  });
+
+  it("without a keychain, moves it to the .env file, switches storage, and warns", async () => {
+    mockInvoke.mockImplementation(async (cmd) => {
+      if (cmd === "api_key_set") throw new Error("no Secret Service");
+      if (cmd === "api_key_write_env") return "/cfg/.env";
+      return null;
+    });
+    legacy();
+    await migrateStoredKey();
+    expect(loadSettings().keyStorage).toBe("env");
+    expect(localStorage.getItem("quikleaf_llm_settings")).not.toContain("sk-old");
+    expect(toasts()[0].textContent).toContain("/cfg/.env");
+    expect(toasts()[0].classList.contains("bw_warning")).toBe(true);
+  });
+
+  it("leaves it in place and says so when nothing can take it", async () => {
+    mockInvoke.mockImplementation(async () => {
+      throw new Error("read-only disk");
+    });
+    legacy();
+    await migrateStoredKey();
+    expect(JSON.parse(localStorage.getItem("quikleaf_llm_settings")!).apiKey).toBe("sk-old");
+    expect(toasts()[0].textContent).toContain("read-only disk");
+  });
+
+  it("ignores a stored key that is not a string, and corrupted settings", async () => {
+    localStorage.setItem("quikleaf_llm_settings", JSON.stringify({ ...saved, apiKey: 42 }));
+    await migrateStoredKey();
+    localStorage.setItem("quikleaf_llm_settings", "{broken");
+    await migrateStoredKey();
+    expect(mockInvoke).not.toHaveBeenCalled();
   });
 });

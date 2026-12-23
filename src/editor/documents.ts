@@ -181,6 +181,37 @@ export async function openPath(path: string, projectRelative = false): Promise<T
   }
 }
 
+/** What `openOrCreatePath` did with a path from the command line. */
+export type LaunchOpen =
+  | { status: "opened"; tab: Tab }
+  /** No file there yet: a blank tab bound to the path; Save creates the file. */
+  | { status: "new"; tab: Tab }
+  /** Neither the file nor its folder exists: nothing opened (probably a typo). */
+  | { status: "no-folder"; folder: string }
+  /** It exists but could not be read (a folder, permissions, not text). */
+  | { status: "failed" };
+
+/**
+ * Open the file named on the command line. A missing file in an existing
+ * folder opens as a new, empty document bound to that path, like `code` or
+ * `vim`: nothing is written until Save, which writes there without a dialog.
+ * A missing folder is refused rather than created.
+ */
+export async function openOrCreatePath(path: string): Promise<LaunchOpen> {
+  const opened = await openPath(path);
+  if (opened) return { status: "opened", tab: opened };
+  const info = await invoke<{ exists: boolean; isDir: boolean; parentExists: boolean }>("path_info", { path }).catch(() => null);
+  if (!info || info.exists) return { status: "failed" };
+  if (!info.parentExists) return { status: "no-folder", folder: parentFolder(path) };
+  await invoke("allow_path", { path }).catch(() => {});
+  return { status: "new", tab: await openDocument(path, "") };
+}
+
+function parentFolder(path: string): string {
+  const i = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
+  return i > 0 ? path.slice(0, i) : path;
+}
+
 /** File → Open: pick a file with the system dialog and open it in a tab. */
 export async function openFileDialog(): Promise<Tab | null> {
   try {
@@ -252,6 +283,19 @@ export async function reloadDocument(id: string, content: string): Promise<void>
 
 // --- Saving ---
 
+const savedListeners = new Set<(tab: Tab) => void>();
+
+/** Run `fn` after each successful Save (`--watch` on a new file starts on its first). Returns the unsubscribe. */
+export function onDocumentSaved(fn: (tab: Tab) => void): () => void {
+  savedListeners.add(fn);
+  return () => savedListeners.delete(fn);
+}
+
+function notifySaved(id: string): void {
+  const tab = tabs.getTab(id);
+  if (tab) for (const fn of [...savedListeners]) fn(tab);
+}
+
 async function writeTab(tab: Tab, path: string, projectRelative: boolean, md: string): Promise<void> {
   if (projectRelative) await invoke("file_write", { path, content: md });
   else await writeTextFile(path, md);
@@ -271,6 +315,7 @@ export async function saveActiveDocument(): Promise<boolean> {
     if (tab.path) {
       await writeTab(tab, tab.path, tab.projectRelative, md);
       tabs.markSaved(tab.id);
+      notifySaved(tab.id);
       return true;
     }
     const path = await saveDialog({
@@ -280,6 +325,7 @@ export async function saveActiveDocument(): Promise<boolean> {
     if (!path) return false;
     await writeTab(tab, path, false, md);
     tabs.markSaved(tab.id, path);
+    notifySaved(tab.id);
     return true;
   } catch (e) {
     console.error("Failed to save file:", e);

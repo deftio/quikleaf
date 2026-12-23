@@ -402,6 +402,16 @@ mod tests {
         // waiting for the same lock when an event landed mid-stop. The work
         // runs on its own thread so a deadlock fails the test instead of
         // hanging the run.
+        //
+        // The writer pauses 200 µs between writes: thousands of events a
+        // second, so one is nearly always in flight when `start`/`stop` call
+        // into notify (the race the test is for), but not a flood. Writing in
+        // a tight loop buried notify's one event thread under events, and on
+        // a slow Linux VM `watch`/`unwatch` waited behind them for 10–60 s
+        // in every version: starvation, not the deadlock, and it failed the
+        // 60 s limit at random. A real deadlock never finishes, so the limit
+        // is generous (120 s) and only bounds a hang; 50 cycles keep the run
+        // short on macOS, where each FSEvents start/stop costs ~100 ms.
         let tmp = TempDir::new().unwrap();
         let file = tmp.path().join("busy.md");
         std::fs::write(&file, "0").unwrap();
@@ -417,11 +427,11 @@ mod tests {
                     while writing.load(Ordering::Relaxed) {
                         n += 1;
                         let _ = std::fs::write(&file, n.to_string());
-                        std::thread::yield_now();
+                        std::thread::sleep(Duration::from_micros(200));
                     }
                 })
             };
-            for _ in 0..100 {
+            for _ in 0..50 {
                 hub.start(&given).unwrap();
                 hub.stop(&given).unwrap();
             }
@@ -430,7 +440,7 @@ mod tests {
             let _ = done_tx.send(());
         });
         assert!(
-            done_rx.recv_timeout(Duration::from_secs(60)).is_ok(),
+            done_rx.recv_timeout(Duration::from_secs(120)).is_ok(),
             "start/stop deadlocked with writes in flight"
         );
     }

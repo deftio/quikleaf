@@ -20,6 +20,8 @@ import {
   newDocument,
   openDocument,
   openFileDialog,
+  onDocumentSaved,
+  openOrCreatePath,
   openPath,
   openLogTab,
   reloadDocument,
@@ -247,6 +249,78 @@ describe("openPath", () => {
     const logged = mockInvoke.mock.calls.find((c) => c[0] === "log_append");
     expect(logged?.[1]).toMatchObject({ entry: { kind: "app", event: "open-failed", path: "/gone.md", error: "missing" } });
     err.mockRestore();
+  });
+});
+
+describe("openOrCreatePath (the file named on the command line)", () => {
+  function pathInfo(info: { exists: boolean; isDir?: boolean; parentExists: boolean } | "throw") {
+    mockInvoke.mockImplementation(async (cmd) => {
+      if (cmd !== "path_info") return null;
+      if (info === "throw") throw new Error("ipc down");
+      return { isDir: false, ...info };
+    });
+  }
+
+  it("opens an existing file as usual", async () => {
+    mockRead.mockResolvedValue("# here");
+    const r = await openOrCreatePath("/notes/here.md");
+    expect(r.status).toBe("opened");
+    expect(tabs.activeTab()).toMatchObject({ path: "/notes/here.md", content: "# here", dirty: false });
+    expect(mockInvoke).not.toHaveBeenCalledWith("path_info", expect.anything());
+  });
+
+  it("opens a missing file in an existing folder as a blank, clean tab bound to the path; Save writes it there without a dialog", async () => {
+    mockRead.mockRejectedValue(new Error("No such file"));
+    pathInfo({ exists: false, parentExists: true });
+    const r = await openOrCreatePath("/notes/todo.md");
+    expect(r.status).toBe("new");
+    expect(tabs.activeTab()).toMatchObject({ path: "/notes/todo.md", title: "todo.md", content: "", dirty: false });
+    expect(mockInvoke).toHaveBeenCalledWith("allow_path", { path: "/notes/todo.md" });
+    expect(mockWrite).not.toHaveBeenCalled();
+
+    type("- buy milk");
+    expect(await saveActiveDocument()).toBe(true);
+    expect(mockSave).not.toHaveBeenCalled();
+    expect(mockWrite).toHaveBeenCalledWith("/notes/todo.md", "- buy milk");
+  });
+
+  it("refuses a missing folder and opens nothing", async () => {
+    mockRead.mockRejectedValue(new Error("No such file"));
+    pathInfo({ exists: false, parentExists: false });
+    const before = listTabs().length;
+    expect(await openOrCreatePath("/no/such/dir/notes.md")).toEqual({ status: "no-folder", folder: "/no/such/dir" });
+    expect(listTabs()).toHaveLength(before);
+  });
+
+  it("reports a file that exists but cannot be read (or when path_info fails)", async () => {
+    mockRead.mockRejectedValue(new Error("is a directory"));
+    pathInfo({ exists: true, isDir: true, parentExists: true });
+    expect(await openOrCreatePath("/notes")).toEqual({ status: "failed" });
+    pathInfo("throw");
+    expect(await openOrCreatePath("/notes/x.md")).toEqual({ status: "failed" });
+  });
+
+  it("names a Windows folder too", async () => {
+    mockRead.mockRejectedValue(new Error("No such file"));
+    pathInfo({ exists: false, parentExists: false });
+    expect(await openOrCreatePath("C:\\no\\dir\\a.md")).toEqual({ status: "no-folder", folder: "C:\\no\\dir" });
+  });
+});
+
+describe("onDocumentSaved", () => {
+  it("runs after each successful Save, with the saved tab, until unsubscribed", async () => {
+    const seen: string[] = [];
+    const off = onDocumentSaved((t) => seen.push(t.path ?? ""));
+    await openDocument("/a.md", "a");
+    await saveActiveDocument();
+    mockSave.mockResolvedValue("/b.md");
+    await newDocument();
+    await saveActiveDocument();
+    mockWrite.mockRejectedValueOnce(new Error("disk full"));
+    await saveActiveDocument();
+    off();
+    await saveActiveDocument();
+    expect(seen).toEqual(["/a.md", "/b.md"]);
   });
 });
 

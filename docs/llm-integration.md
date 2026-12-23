@@ -33,7 +33,9 @@ Click **Settings** in the title bar to configure:
 | Preset | Fills provider and host for Ollama, LM Studio, Docker Model Runner, OpenRouter or Anthropic |
 | Provider | `OpenAI-compatible` or `Anthropic` |
 | Host | API endpoint URL |
-| API Key | Authentication key (blank for local models) |
+| Key storage | Where the API key lives: the OS keychain (default, one key per host) or `QUIKLEAF_API_KEY` in the environment / a `.env` file. See [key-management.md](key-management.md). |
+| .env file | Only for `.env` storage: the file to read and write; blank for `.env` in the app's config folder |
+| API Key | Type a key and Save to store it (blank keeps the stored key; not needed for local models). Never shown again. Remove Key deletes it. The line under it says whether a key is stored for this host. |
 | Model | Model name (use "Fetch Models" to list available) |
 | Show timestamps / Show timing under replies / Show tool calls | Chat display switches. Timestamps are on by default; the timing line under replies is off (the status bar always shows the last call); tool-call entries are off. All three apply to messages already on screen. |
 | Chat drawer side | Which edge of the tab the chat drawer opens on: left (default) or right. Applies immediately. |
@@ -181,5 +183,5 @@ Turn the switch off and nothing is written. "Open Log Folder" and "Clear Log" ar
 
 - **Max iterations**: Tool-calling loop limited to 10 rounds
 - **Stop button**: Send button becomes a red "Stop" button during execution
-- **Backend proxy**: API keys never exposed to the webview
+- **Backend proxy and key storage**: the webview never holds a stored key; the backend reads it from the OS keychain (or `.env`) per request and sends a keychain key only to the host it was saved for ([key-management.md](key-management.md))
 - **Markdown only**: LLM operates on raw markdown, never HTML

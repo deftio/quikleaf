@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { type LLMSettings } from "../settings/settings";
+import { keyAuthFor } from "../settings/keys";
 
 export interface ChatMessage {
   role: "system" | "user" | "assistant" | "tool";
@@ -164,7 +165,7 @@ export async function sendChat(
   const response = await invoke<{ status: number; body: any }>("llm_chat", {
     request: {
       url,
-      apiKey: settings.apiKey,
+      auth: keyAuthFor(settings),
       body,
       provider: settings.provider,
     },
@@ -226,7 +227,7 @@ export function sendChatStream(
         await invoke("llm_chat_stream", {
           request: {
             url,
-            apiKey: settings.apiKey,
+            auth: keyAuthFor(settings),
             body,
             provider: settings.provider,
           },
@@ -266,9 +267,6 @@ export async function listModels(
   settings: LLMSettings
 ): Promise<string[]> {
   if (settings.provider === "anthropic") {
-    if (!settings.apiKey.trim()) {
-      throw new Error("Anthropic requires an API key to list models. Enter your API key above.");
-    }
     // Anthropic uses x-api-key header — proxy through llm_chat with a GET-style workaround
     // Since our proxy only supports POST, return the well-known Anthropic models.
     // Current-generation IDs are unversioned — do not append date suffixes.
@@ -279,7 +277,7 @@ export async function listModels(
   const url = buildModelsUrl(settings.host);
   const body = await invoke<any>("llm_list_models", {
     url,
-    apiKey: settings.apiKey,
+    auth: keyAuthFor(settings),
   });
   const models = body?.data || body?.models || [];
   return models.map((m: any) => m.id || m.name).filter(Boolean);

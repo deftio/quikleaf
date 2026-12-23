@@ -93,6 +93,27 @@ fn write_image(doc_path: &str, ext: &str, bytes: &[u8]) -> Result<ImageSaved, St
 
 /// Save an image pasted or dropped into a document, beside that document
 /// (`images/` folder). `data` is base64 (no data-URL prefix).
+/// What is at a path, for opening a file named on the command line that may
+/// not exist yet (`quikleaf todo.md` starts a new document there).
+#[derive(Serialize, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PathInfo {
+    pub exists: bool,
+    pub is_dir: bool,
+    /// Whether the folder that would hold the file exists.
+    pub parent_exists: bool,
+}
+
+pub fn path_info_of(path: &Path) -> PathInfo {
+    let parent_exists = path.parent().map(|p| p.as_os_str().is_empty() || p.is_dir()).unwrap_or(false);
+    PathInfo { exists: path.exists(), is_dir: path.is_dir(), parent_exists }
+}
+
+#[tauri::command]
+pub fn path_info(path: String) -> PathInfo {
+    path_info_of(Path::new(&path))
+}
+
 #[tauri::command]
 pub async fn image_save(doc_path: String, ext: String, data: String) -> Result<ImageSaved, String> {
     let bytes = base64::engine::general_purpose::STANDARD
@@ -106,6 +127,19 @@ pub async fn image_save(doc_path: String, ext: String, data: String) -> Result<I
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn path_info_tells_a_new_file_from_a_missing_folder() {
+        use super::{path_info_of, PathInfo};
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("notes.md");
+        assert_eq!(path_info_of(&file), PathInfo { exists: false, is_dir: false, parent_exists: true });
+        std::fs::write(&file, "x").unwrap();
+        assert_eq!(path_info_of(&file), PathInfo { exists: true, is_dir: false, parent_exists: true });
+        assert_eq!(path_info_of(tmp.path()), PathInfo { exists: true, is_dir: true, parent_exists: true });
+        let deep = tmp.path().join("no").join("such").join("notes.md");
+        assert_eq!(path_info_of(&deep), PathInfo { exists: false, is_dir: false, parent_exists: false });
+    }
+
     use super::*;
     use tempfile::TempDir;
 

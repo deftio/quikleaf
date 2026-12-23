@@ -24,10 +24,17 @@ and what is stored where. The short version:
   chat asked for (the project chat), the conversation, and the system prompt.
   Nothing is sent until you send a message. A local host (Ollama, LM Studio,
   Docker Model Runner) keeps everything on the machine.
-- **API keys** are stored in the webview's localStorage for the app, in
-  plain text, under the user's profile, alongside the other settings. They are sent only to the host you
-  set. Treat the settings store like a config file: do not share screenshots
-  of Settings, and rotate a key if a machine is shared.
+- **API keys** are kept in the OS keychain by default (macOS Keychain,
+  Windows Credential Manager, the Secret Service keyring on Linux), one
+  entry per host origin. The Rust backend reads a key just before a request
+  and attaches it only to requests to the origin it was saved for; the
+  webview hands a typed key over once and never holds a stored one. A
+  `.env` file or the `QUIKLEAF_API_KEY` variable is the opt-in alternative
+  (plain text, written owner-only). Nothing secret is in the webview's
+  localStorage; a key left there by 1.2.8 or earlier is moved to the
+  keychain at the first start of 1.2.9. The whole account, with the OS
+  commands to inspect or remove a key, is
+  [docs/key-management.md](docs/key-management.md).
 - **The performance log** (`quikleaf-perf.jsonl` in the OS log folder) holds
   timings, model and host names, tool names, and the paths of files that
   failed to open or were reloaded. It never holds document text or keys. It
@@ -63,8 +70,10 @@ and what is stored where. The short version:
   Verify what you run: releases are built by GitHub Actions from tagged
   commits in this repository, and the npm package is published with
   provenance (OIDC trusted publishing) from the same workflow.
-- Keys in localStorage are not encrypted at rest. Using the OS keychain is
-  on the list.
+- A key in the `.env` file (opt-in) is plain text on disk, protected only by
+  file permissions. Prefer the keychain.
+- macOS builds are not Developer ID-signed, so macOS may ask once after an
+  update before quikleaf can read its keychain item again.
 - The LLM proxy trusts the host you configure, including plain `http://`
   for local servers. Do not point it at a remote host over plain HTTP.
 

@@ -1,6 +1,6 @@
 [package]
 name = "quikleaf"
-version = "1.2.8"
+version = "1.2.9"
 edition = "2021"
 description = "A standalone local markdown editor with rich rendering and LLM support"
 
@@ -25,6 +25,9 @@ chrono = { version = "0.4", features = ["serde"] }
 regex = "1"
 base64 = "0.22"
 notify = "7"
+# OS keychain for LLM API keys (macOS Keychain, Windows Credential Manager,
+# Secret Service over zbus on Linux). See docs/key-management.md.
+keyring = "4.2"
 
 [dev-dependencies]
 tempfile = "3"

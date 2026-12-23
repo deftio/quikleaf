@@ -21,11 +21,31 @@ import { setFormatToolbarVisible } from "../ui/format-toolbar";
 import { setDollarMath, setFootnotes, setHtmlMode, type RenderOptions } from "../editor/editor";
 import { LOG_OPEN } from "../diag/perf";
 import { notify } from "../ui/toast";
+import {
+  ENV_VAR,
+  keyStatus,
+  keyStorageOf,
+  migrateLegacyKey,
+  removeKey,
+  storeKey,
+  type KeyStorage,
+} from "./keys";
 
 export interface LLMSettings {
   provider: "openai-compatible" | "anthropic";
   host: string;
-  apiKey: string;
+  /**
+   * Before 1.2.9 the API key was kept here, in plain text. It is never written
+   * now (`saveSettings` drops it); `migrateStoredKey` moves an old one to the
+   * keychain at startup. See `keys.ts` and docs/key-management.md.
+   */
+  apiKey?: string;
+  /** Where the API key lives: the OS keychain (default) or `QUIKLEAF_API_KEY` in the environment / a `.env` file. */
+  keyStorage?: KeyStorage;
+  /** The `.env` file for `keyStorage: "env"`; empty means `.env` in the app's config folder. */
+  envFile?: string;
+  /** Origins (`https://api.anthropic.com`) that have a keychain key. Not secret: no key is stored here. */
+  keyHosts?: string[];
   model: string;
   /** Show tool-call entries in the chat log. */
   showToolCalls: boolean;
@@ -92,7 +112,6 @@ const STORAGE_KEY = "quikleaf_llm_settings";
 const defaults: LLMSettings = {
   provider: "openai-compatible",
   host: "http://localhost:11434",
-  apiKey: "",
   model: "",
   showToolCalls: false,
   showTimestamps: true,
@@ -120,8 +139,47 @@ export function loadSettings(): LLMSettings {
   return { ...defaults };
 }
 
+/** Persist the settings. An API key is never written here: the key lives in the keychain or a `.env` file. */
 export function saveSettings(s: LLMSettings): void {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
+  const { apiKey: _never, ...rest } = s;
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(rest));
+}
+
+/** The pre-1.2.9 key still in localStorage, if any (only `migrateStoredKey` acts on it). */
+function storedLegacyKey(): string {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    const key = raw ? JSON.parse(raw).apiKey : "";
+    return typeof key === "string" ? key.trim() : "";
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Move a plain-text key left by an older quikleaf out of localStorage: into
+ * the keychain for the saved host, or, without a keychain, into the `.env`
+ * file. Runs once at startup; tells the user what happened.
+ */
+export async function migrateStoredKey(): Promise<void> {
+  if (!storedLegacyKey()) return;
+  const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) as string);
+  try {
+    const { settings, result } = await migrateLegacyKey({ ...defaults, ...raw } as LLMSettings);
+    saveSettings(settings);
+    if (result.moved === "keychain") {
+      notify("API key moved to the keychain", `The key for ${result.origin} is no longer kept in plain text in the settings.`, "success", 9000);
+    } else if (result.moved === "env") {
+      notify(
+        "API key moved to a .env file",
+        `The keychain is not available (${result.reason}), so the key is now in ${result.path} (owner-only). See Settings → Key storage.`,
+        "warning",
+        15000,
+      );
+    }
+  } catch (e: any) {
+    notify("Could not move the API key", `It is still in the old settings store: ${e?.message ?? e}`, "danger", 15000);
+  }
 }
 
 export function isConfigured(s: LLMSettings): boolean {
@@ -277,7 +335,8 @@ function readForm(): LLMSettings {
     ...loadSettings(),
     provider: field<HTMLSelectElement>("set-provider").value as LLMSettings["provider"],
     host: field<HTMLInputElement>("set-host").value.trim(),
-    apiKey: field<HTMLInputElement>("set-api-key").value,
+    keyStorage: field<HTMLSelectElement>("set-key-storage").value as KeyStorage,
+    envFile: field<HTMLInputElement>("set-env-file").value.trim(),
     model: field<HTMLInputElement>("set-model").value.trim(),
     showToolCalls: field<HTMLInputElement>("set-show-tools").checked,
     showTimestamps: field<HTMLInputElement>("set-show-timestamps").checked,
@@ -303,7 +362,11 @@ function writeForm(s: LLMSettings): void {
   bw.patch("set-preset-hint", preset?.hint ?? CUSTOM_HINT);
   field<HTMLSelectElement>("set-provider").value = s.provider;
   field<HTMLInputElement>("set-host").value = s.host;
-  field<HTMLInputElement>("set-api-key").value = s.apiKey;
+  field<HTMLInputElement>("set-api-key").value = "";
+  field<HTMLSelectElement>("set-key-storage").value = keyStorageOf(s);
+  field<HTMLInputElement>("set-env-file").value = s.envFile ?? "";
+  showKeyStorage();
+  void refreshKeyStatus();
   field<HTMLInputElement>("set-model").value = s.model;
   field<HTMLInputElement>("set-show-tools").checked = !!s.showToolCalls;
   field<HTMLInputElement>("set-show-timestamps").checked = s.showTimestamps !== false;
@@ -360,12 +423,73 @@ function onCancel(): void {
   closeSettings();
 }
 
-function onSave(): void {
-  const s = readForm();
+async function onSave(): Promise<void> {
+  let s = readForm();
+  const typed = field<HTMLInputElement>("set-api-key").value.trim();
+  if (typed) {
+    try {
+      s = await storeKey(s, typed);
+    } catch (e: any) {
+      // Keep the dialog open with the key still typed, so nothing is lost.
+      setKeyStatusText(`Could not store the key: ${e?.message ?? e}`, "error");
+      return;
+    }
+    field<HTMLInputElement>("set-api-key").value = "";
+  }
   saveSettings(s);
   applyLiveSettings(s);
   updateStatus();
   closeSettings();
+}
+
+// --- Key storage (Settings → LLM provider) -----------------------------------
+
+function setKeyStatusText(text: string, kind: "ok" | "missing" | "error" = "missing"): void {
+  bw.patch("set-key-status", text);
+  const node = el("set-key-status");
+  if (node) node.dataset.state = kind;
+}
+
+/** Show the .env path field only for `.env` storage. */
+function showKeyStorage(): void {
+  const env = field<HTMLSelectElement>("set-key-storage").value === "env";
+  el("set-env-file-group")?.classList.toggle("hidden", !env);
+}
+
+/** Ask the backend whether the draft host has a key, and where; never the key. */
+async function refreshKeyStatus(): Promise<void> {
+  const draft = readForm();
+  try {
+    const st = await keyStatus(draft);
+    if (!st) return;
+    field<HTMLInputElement>("set-env-file").placeholder = st.defaultEnvFile;
+    if (st.error) {
+      setKeyStatusText(st.error, "error");
+    } else if (keyStorageOf(draft) === "env") {
+      setKeyStatusText(st.found ? `${ENV_VAR} found in ${st.location}.` : `No ${ENV_VAR} in the environment or ${st.location}.`, st.found ? "ok" : "missing");
+    } else if (!st.origin) {
+      setKeyStatusText("Enter an http(s) Host URL: a keychain key belongs to one host.", "missing");
+    } else {
+      setKeyStatusText(st.found ? `Key stored in the ${st.location} for ${st.origin}.` : `No key stored for ${st.origin}.`, st.found ? "ok" : "missing");
+    }
+  } catch (e: any) {
+    setKeyStatusText(String(e?.message ?? e), "error");
+  }
+}
+
+function onKeyStorageChange(): void {
+  showKeyStorage();
+  void refreshKeyStatus();
+}
+
+async function onRemoveKey(): Promise<void> {
+  try {
+    const s = await removeKey(readForm());
+    saveSettings({ ...loadSettings(), keyHosts: s.keyHosts });
+    await refreshKeyStatus();
+  } catch (e: any) {
+    setKeyStatusText(`Could not remove the key: ${e?.message ?? e}`, "error");
+  }
 }
 
 /** Switches, pickers and the CSS box apply immediately so the app updates while the dialog is open. */
@@ -384,6 +508,7 @@ function onPresetChange(e: Event): void {
   field<HTMLInputElement>("set-host").value = p.host;
   bw.patch("set-preset-hint", p.hint);
   bw.clear("models-list");
+  void refreshKeyStatus();
 }
 
 async function onFetchModels(): Promise<void> {
@@ -473,13 +598,51 @@ export function makeSettingsModal(): Taco {
         help: "Full base URL. Ollama: http://localhost:11434 — Docker Model Runner: http://localhost:12434/engines/v1 — OpenRouter: https://openrouter.ai/api/v1",
       }),
       bw.makeFormGroup({
+        id: "set-key-storage",
+        label: "Key storage",
+        input: bw.makeSelect({
+          id: "set-key-storage",
+          options: [
+            { value: "keychain", text: "OS keychain (recommended)" },
+            { value: "env", text: `Environment or .env file (${ENV_VAR})` },
+          ],
+          value: "keychain",
+          onchange: onKeyStorageChange,
+        }),
+        help: "The keychain keeps one key per host, encrypted by the OS. A .env file is plain text on disk; use it only if you need to. See docs/key-management.md.",
+      }),
+      {
+        t: "div",
+        a: { id: "set-env-file-group", class: "hidden" },
+        c: bw.makeFormGroup({
+          id: "set-env-file",
+          label: ".env file",
+          input: withAttrs(bw.makeInput({ type: "text", placeholder: ".env in the app's config folder" }), {
+            id: "set-env-file",
+            onchange: () => void refreshKeyStatus(),
+          }),
+          help: `A file with a ${ENV_VAR}=… line. Leave blank for the default shown. A ${ENV_VAR} environment variable, if set, wins.`,
+        }),
+      },
+      bw.makeFormGroup({
         id: "set-api-key",
         label: "API Key",
-        input: withAttrs(bw.makeInput({ type: "password", placeholder: "sk-... (leave blank for local models)" }), {
-          id: "set-api-key",
-        }),
-        help: "Not needed for local servers. Required for OpenRouter, OpenAI, Anthropic.",
+        input: {
+          t: "div",
+          a: { id: "set-api-key-row", class: "model-row" },
+          c: [
+            withAttrs(bw.makeInput({ type: "password", placeholder: "Type a key to store or replace it (blank keeps the stored one)" }), {
+              id: "set-api-key",
+              autocomplete: "off",
+            }),
+            withAttrs(bw.makeButton({ text: "Remove Key", variant: "secondary", onclick: onRemoveKey }), {
+              id: "settings-remove-key",
+            }),
+          ],
+        },
+        help: "Not needed for local servers. Required for OpenRouter, OpenAI, Anthropic. The key is handed to the store on Save and never shown again.",
       }),
+      { t: "div", a: { id: "set-key-status", class: "key-status", "aria-live": "polite" }, c: "" },
       bw.makeFormGroup({
         id: "set-model",
         label: "Model",
@@ -610,11 +773,11 @@ async function autoDetect(): Promise<void> {
 
   for (const p of HOST_PRESETS.filter((x) => x.autoDetect)) {
     try {
-      const body = await invoke<any>("llm_list_models", { url: buildModelsUrl(p.host), apiKey: "" });
+      const body = await invoke<any>("llm_list_models", { url: buildModelsUrl(p.host), auth: { source: "none" } });
       const models = body?.data || body?.models || [];
       const names: string[] = models.map((m: any) => m.id || m.name).filter(Boolean);
       if (names.length > 0) {
-        saveSettings({ ...loadSettings(), provider: p.provider, host: p.host, apiKey: "", model: names[0] });
+        saveSettings({ ...loadSettings(), provider: p.provider, host: p.host, model: names[0] });
         updateStatus();
         bw.patch("llm-status", `${names[0]} @ ${p.label} (auto-detected)`);
         return;
@@ -629,5 +792,6 @@ async function autoDetect(): Promise<void> {
 export function initSettingsUI(): void {
   modalEl = bw.append(control("app"), makeSettingsModal());
   if (el("llm-status")) updateStatus();
+  void migrateStoredKey();
   autoDetect();
 }

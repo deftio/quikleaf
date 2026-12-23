@@ -26,7 +26,9 @@ import { listTabs,
   initDocuments,
   newDocument,
   openFileDialog,
+  onDocumentSaved,
   openLogTab,
+  openOrCreatePath,
   openPath,
   openProjectChat,
   saveActiveDocument,
@@ -269,11 +271,22 @@ async function init() {
     const launchMode = await invoke<LaunchMode>("get_launch_info");
 
     let launchTab: { id: string } | null = null;
+    /** The command-line file does not exist yet: `--watch` waits for its first Save. */
+    let launchIsNew = false;
     if (launchMode.type === "Simple") {
       if (launchMode.file_path) {
-        launchTab = await openPath(launchMode.file_path);
-        // openPath logged the reason; the user gets told instead of an empty window.
-        if (!launchTab) notify("Could not open file", launchMode.file_path, "danger", 10000);
+        const path = launchMode.file_path;
+        const result = await openOrCreatePath(path);
+        if (result.status === "opened" || result.status === "new") launchTab = result.tab;
+        if (result.status === "new") {
+          launchIsNew = true;
+          notify("New file", `${path} does not exist yet; it is created when you save.`, "info", 8000);
+        } else if (result.status === "no-folder") {
+          notify("Folder not found", `${result.folder} does not exist, so ${path} cannot be created. Check the path.`, "danger", 12000);
+        } else if (result.status === "failed") {
+          // openPath logged the reason; the user gets told instead of an empty window.
+          notify("Could not open file", path, "danger", 10000);
+        }
       }
     } else if (launchMode.type === "Project") {
       setDocumentsProjectMode(true, launchMode.project_root);
@@ -323,7 +336,15 @@ async function init() {
     // `quikleaf --log` (with or without a file or project): start on the log tab.
     // A project remembers each tab's layout; `--view` overrides it for this launch.
     if (flags?.view) for (const t of listTabs()) if (t.kind === "document") setView(t.id, { mode: flags.view });
-    if (flags?.watch && launchTab) await setWatched(launchTab.id, true);
+    if (flags?.watch && launchTab && !launchIsNew) await setWatched(launchTab.id, true);
+    if (flags?.watch && launchTab && launchIsNew) {
+      const id = launchTab.id;
+      const off = onDocumentSaved((t) => {
+        if (t.id !== id) return;
+        off();
+        void setWatched(id, true);
+      });
+    }
     if (flags?.open_log) await openLogTab();
   } catch (e) {
     console.error("Startup failed:", e);

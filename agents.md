@@ -135,6 +135,12 @@ quikleaf supports two provider types:
 - Endpoint: `{host}/v1/messages`
 - Requires API key with `x-api-key` header
 
+### API keys
+- Stored in the OS keychain by default, one entry per host origin (service `com.deftio.quikleaf`, account `llm-api-key:<origin>`); the backend attaches a key only to requests to its own origin.
+- Opt-in alternative: `QUIKLEAF_API_KEY` in the environment or in a `.env` file (Settings → Key storage → Environment or .env file). Useful for headless or scripted setups: `QUIKLEAF_API_KEY=… quikleaf notes.md` (the variable is read only in that mode). Only that name is read, never `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`.
+- No chat tool reads keys, Settings or the keychain. Keep a `.env` file outside the project folder: the project chat's file tools can read files inside it.
+- Full account: `docs/key-management.md`.
+
 ## External Agent Integration
 
 External agents (CI/CD, scripts, other tools) can interact with quikleaf's project files:
@@ -179,7 +185,7 @@ An external agent can seed `memory` or `kv` in the project file **while quikleaf
 
 An external agent that writes a markdown file can have quikleaf show the result as it lands: open the file with `quikleaf --watch path.md` (add `--view rendered` to show only the rendered pane), or turn on the **Watch** toggle at the right end of the tab's control row. The tab reloads whenever the file changes on disk (writes are coalesced; save-by-rename works). If the user has unsaved edits in that tab, quikleaf asks before replacing them; a deleted file is reported once and the tab keeps its text. Watching is per tab, off by default, and stops when the tab closes.
 
-`quikleaf <file>` returns at once with exit status 0 and leaves the app running in the background (like `code` or `subl`), so an agent's shell call does not block on the window. On macOS and Linux the binary starts a detached copy of itself (own process group, no terminal) after printing any warnings; on Windows the npm launcher does the same. Pass `--wait` (`-w`) to block until the window closes.
+`quikleaf <file>` returns at once with exit status 0 and leaves the app running in the background (like `code` or `subl`), so an agent's shell call does not block on the window. On macOS and Linux the binary starts a detached copy of itself (own process group, no terminal) after printing any warnings; on Windows the npm launcher does the same. Pass `--wait` (`-w`) to block until the window closes. A path that does not exist yet opens as a new, empty tab bound to it (nothing is written until Save, which needs no dialog); if the folder does not exist, the app reports it and opens nothing. With `--watch`, watching a new file starts at its first save.
 
 
 How a change is noticed: the OS file watcher reports it at once; a poller also compares each watched file's size and modification time every 1.5 seconds, so a write that raises no OS event (a network share, a sync client, the shared folder of a sandboxed agent or VM) is picked up within about two seconds. Write the whole file, or write a temp file and rename it into place; both are seen. A write that leaves the text identical is ignored. Each reload is an `app` log event `watch-reload`; a read that failed mid-save is `watch-read-failed`.
@@ -212,12 +218,12 @@ User Input → Chat UI → LLM Provider (via Rust proxy) → Tool Calls → Disp
 
 The Rust backend proxies all LLM API calls to:
 1. Avoid CORS issues in the webview
-2. Keep API keys out of frontend code
+2. Keep API keys out of the webview (the backend reads them from the keychain or `.env` per request)
 3. Enable streaming responses via chunked transfer
 
 ## Security Model
 
-- API keys are stored in localStorage (webview-local, not synced)
+- API keys are in the OS keychain (default) or a `.env` file, never in localStorage; each request names where its key is (`auth`), never the key (see `docs/key-management.md`)
 - LLM API calls never leave the backend proxy — the webview only talks to localhost
 - File tools are scoped to the project root directory (no path traversal)
 - The webview's file access is the fs plugin's scope: files picked in a dialog, named on the command line, or dropped on the window; the `asset://` scheme serves image files only
