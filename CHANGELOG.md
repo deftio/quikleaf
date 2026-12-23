@@ -5,7 +5,7 @@ All notable changes to quikleaf are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.2.9] - Unreleased
+## [1.2.9] - 2026-12-23
 
 AI assistance: the keychain storage, the .env option, the migration, the
 CI permissions fix, the tests and the key-management guide were drafted
